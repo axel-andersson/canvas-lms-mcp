@@ -20,7 +20,7 @@ from canvas_mcp.config import Settings
 @dataclass
 class Result:
     name: str
-    status: str  # ok | unavailable | schema | error | skipped
+    status: str  # ok | unavailable | missing | schema | error | skipped
     detail: str
 
 
@@ -59,7 +59,8 @@ class Checker:
             self.results.append(Result(name, "schema", str(e)))
         except httpx.HTTPStatusError as e:
             body = e.response.text[:120].replace("\n", " ")
-            self.results.append(Result(name, "error", f"{e.response.status_code} {body}"))
+            status = "missing" if e.response.status_code == 404 else "error"
+            self.results.append(Result(name, status, f"{e.response.status_code} {body}"))
         else:
             self.results.append(Result(name, "ok", _describe(out)))
             return out

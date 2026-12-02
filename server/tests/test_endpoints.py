@@ -63,6 +63,7 @@ def test_announcements_scope_to_course_and_all_time():
     def handler(req):
         assert req.url.params["context_codes[]"] == "course_7"
         assert req.url.params["start_date"] == "1970-01-01"
+        assert req.url.params["end_date"] == "2100-01-01"
         return httpx.Response(200, json=[{"id": 3, "title": "Welcome", "user_name": "Someone"}])
 
     (ann,) = ListAnnouncements(make_http(handler))(course_id=7)

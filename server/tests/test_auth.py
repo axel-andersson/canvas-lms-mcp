@@ -47,3 +47,13 @@ def test_make_auth_selects_strategy():
         make_auth(_settings(auth="oauth"))
     with pytest.raises(ValueError):
         make_auth(_settings(auth="nope"))
+
+
+def test_comma_separated_domains_and_empty_values(monkeypatch):
+    monkeypatch.setenv("CANVAS_WEB_ALLOWED_DOMAINS", "a.com, b.org")
+    monkeypatch.setenv("CANVAS_TOKEN", "")
+    s = _settings()
+    assert s.web_allowed_domains == ["a.com", "b.org"]
+    assert s.token == ""
+    monkeypatch.setenv("CANVAS_WEB_ALLOWED_DOMAINS", "")
+    assert _settings().web_allowed_domains == []

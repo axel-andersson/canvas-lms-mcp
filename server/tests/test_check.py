@@ -65,5 +65,5 @@ def test_check_reports_blocked_lists_and_discovers_ids_via_modules():
     assert status["GetFile"] == "ok"  # id found via module item
     assert status["download"] == "ok"
     assert status["GetAssignment"] == "skipped"
-    assert status["GetFrontPage"] == "error"
+    assert status["GetFrontPage"] == "missing"
     assert all("verifier" not in r.detail for r in checker.results)
