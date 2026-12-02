@@ -17,3 +17,9 @@ class Lockable(CanvasObject):
 
     locked_for_user: bool = False
     lock_explanation: str | None = None  # human-readable, show this instead of the body
+
+
+class UserDisplay(CanvasObject):
+    """Who posted or edited content (the teacher, usually). Only the display name is kept."""
+
+    display_name: str | None = None

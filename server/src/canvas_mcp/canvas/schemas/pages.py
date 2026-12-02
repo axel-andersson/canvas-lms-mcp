@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from canvas_mcp.canvas.schemas.base import Lockable
+from canvas_mcp.canvas.schemas.base import Lockable, UserDisplay
 
 
 class PageObject(Lockable):
@@ -14,4 +14,6 @@ class PageObject(Lockable):
     updated_at: datetime | None = None
     published: bool | None = None
     front_page: bool = False
+    html_url: str | None = None
+    last_edited_by: UserDisplay | None = None
     editor: str | None = None  # rce | block_editor (block editor pages may have no useful body)

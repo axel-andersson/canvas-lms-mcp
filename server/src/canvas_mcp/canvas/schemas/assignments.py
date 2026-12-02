@@ -27,6 +27,7 @@ class AssignmentObject(Lockable):
     name: str
     description: str | None = None  # HTML
     due_at: datetime | None = None  # already reflects the caller's overrides
+    updated_at: datetime | None = None
     unlock_at: datetime | None = None
     lock_at: datetime | None = None
     points_possible: float | None = None

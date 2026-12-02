@@ -1,12 +1,19 @@
 """`canvas-mcp check` against a mocked student view: file and page lists blocked, singles fine."""
 
+import json
+
 import httpx
 from canvas_mcp.canvas.auth import PersonalTokenAuth
 from canvas_mcp.canvas.check import Checker
 from canvas_mcp.canvas.http import CanvasHTTP
 
 C = "/api/v1/courses/7"
-FILE = {"id": 5, "display_name": "a.pdf", "url": "https://canvas.test/files/5/download?verifier=S"}
+FILE = {
+    "id": 5,
+    "display_name": "a.pdf",
+    "url": "https://canvas.test/files/5/download?verifier=S",
+    "html": '<a href="/files/5/download?verifier=S">a</a>',  # verifier inside a quoted attribute
+}
 ROUTES = {
     C: {"id": 7, "name": "NLP"},
     f"{C}/tabs": [{"id": "modules", "label": "Modules"}],
@@ -82,4 +89,5 @@ def test_dump_writes_raw_json_and_index(tmp_path):
     assert "| ListFiles | unavailable |" in index
     raw = (tmp_path / "GetFile.json").read_text()
     assert "verifier=REDACTED" in raw and "verifier=S" not in raw
+    json.loads(raw)  # redaction must keep the JSON valid
     assert not (tmp_path / "ListFiles.json").exists()

@@ -1,4 +1,4 @@
-"""CLI: `canvas-mcp serve`, `canvas-mcp index` and `canvas-mcp check`."""
+"""CLI: `canvas-mcp serve`, `index`, `check` and `dump`."""
 
 import argparse
 
@@ -25,6 +25,10 @@ def main() -> None:
         action="store_true",
         help="Also write raw responses to <data_dir>/dump/<course_id>/",
     )
+    dump = sub.add_parser(
+        "dump", help="Walk the course and write each item as formatted Markdown, for inspection"
+    )
+    dump.add_argument("--limit", type=int, default=1000, help="Stop after this many items")
 
     args = parser.parse_args()
     settings = Settings()  # type: ignore[call-arg]
@@ -33,6 +37,15 @@ def main() -> None:
         from canvas_mcp.canvas.check import run_check
 
         raise SystemExit(run_check(settings, dump=args.dump))
+    if args.command == "dump":
+        from canvas_mcp.canvas import make_course_api
+        from canvas_mcp.export import write_formatted
+        from canvas_mcp.walk import walk
+
+        entries, visits = walk(make_course_api(settings), settings.base_url, limit=args.limit)
+        out = settings.data_dir / "dump" / settings.course_id / "formatted"
+        print(f"wrote {write_formatted(entries, visits, out)}")
+        return
     if args.command == "serve":
         from canvas_mcp.app import build_server
 

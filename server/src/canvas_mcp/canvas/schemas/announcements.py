@@ -1,13 +1,13 @@
 """Announcements (discussion topics flagged as announcements). Docs: announcements.html, discussion_topics.html.
 
-Author fields are deliberately not declared: people are out of scope.
+Only the author's display name is kept; other people data is out of scope.
 """
 
 from datetime import datetime
 
 from pydantic import Field
 
-from canvas_mcp.canvas.schemas.base import CanvasObject, Lockable
+from canvas_mcp.canvas.schemas.base import CanvasObject, Lockable, UserDisplay
 
 
 class AttachmentObject(CanvasObject):
@@ -27,4 +27,5 @@ class AnnouncementObject(Lockable):
     delayed_post_at: datetime | None = None
     lock_at: datetime | None = None
     context_code: str | None = None  # course_<id>
+    author: UserDisplay | None = None
     attachments: list[AttachmentObject] = Field(default_factory=list)

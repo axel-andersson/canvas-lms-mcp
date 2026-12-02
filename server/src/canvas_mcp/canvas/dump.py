@@ -16,8 +16,19 @@ from canvas_mcp.canvas.check import Result
 _VERIFIER = re.compile(r"(verifier=)[^&\"'\s]+")
 
 
+def _scrub(value: Any) -> Any:
+    """Redact verifiers inside string values (before serializing, so JSON escaping is intact)."""
+    if isinstance(value, str):
+        return _VERIFIER.sub(r"\1REDACTED", value)
+    if isinstance(value, list):
+        return [_scrub(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _scrub(v) for k, v in value.items()}
+    return value
+
+
 def _redact(raw: Any) -> str:
-    return _VERIFIER.sub(r"\1REDACTED", json.dumps(raw, indent=2, ensure_ascii=False))
+    return json.dumps(_scrub(raw), indent=2, ensure_ascii=False)
 
 
 def _undeclared(raw: Any, schema: type | None) -> list[str]:

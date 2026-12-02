@@ -6,7 +6,7 @@ from canvas_mcp.canvas.schemas.assignments import (
     AssignmentObject,
     RubricCriterion,
 )
-from canvas_mcp.canvas.schemas.base import CanvasObject, Lockable
+from canvas_mcp.canvas.schemas.base import CanvasObject, Lockable, UserDisplay
 from canvas_mcp.canvas.schemas.course import CourseObject, TabObject, TermObject
 from canvas_mcp.canvas.schemas.files import FileObject, FolderObject
 from canvas_mcp.canvas.schemas.modules import ContentDetails, ModuleItemObject, ModuleObject
@@ -29,4 +29,5 @@ __all__ = [
     "RubricCriterion",
     "TabObject",
     "TermObject",
+    "UserDisplay",
 ]
