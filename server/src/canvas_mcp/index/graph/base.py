@@ -1,0 +1,9 @@
+from typing import Protocol
+
+from canvas_mcp.index.models import Edge
+
+
+class GraphStore(Protocol):
+    def add_edges(self, edges: list[Edge]) -> None: ...
+    def remove_item(self, item_id: str) -> None: ...
+    def neighbors(self, item_id: str, depth: int = 1) -> list[Edge]: ...

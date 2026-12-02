@@ -1,0 +1,21 @@
+[project]
+name = "canvas-lms-mcp-workspace"
+version = "0.0.0"
+requires-python = ">=3.12"
+
+[tool.uv.workspace]
+members = ["server", "experiments"]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6", "import-linter>=2.1"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.importlinter]
+root_packages = ["canvas_mcp", "canvas_eval"]
+
+[[tool.importlinter.contracts]]
+name = "Server knows nothing about experiments, and vice versa"
+type = "independence"
+modules = ["canvas_mcp", "canvas_eval"]

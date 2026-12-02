@@ -1,0 +1,4 @@
+name: rag
+server:
+  command: canvas-mcp
+  args: [serve, --tools, "browse,search"]

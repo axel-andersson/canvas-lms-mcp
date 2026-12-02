@@ -1,0 +1,38 @@
+"""CLI: `canvas-mcp serve` and `canvas-mcp index`."""
+
+import argparse
+
+from canvas_mcp.config import ALL_TOOLSETS, Settings
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="canvas-mcp")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    serve = sub.add_parser("serve", help="Run the MCP server over stdio")
+    serve.add_argument(
+        "--tools",
+        default=",".join(ALL_TOOLSETS),
+        help=f"Comma-separated toolsets to expose ({', '.join(ALL_TOOLSETS)})",
+    )
+    index = sub.add_parser("index", help="Build or update the search index and link graph")
+    index.add_argument(
+        "--rebuild", action="store_true", help="Discard the existing index and build from scratch"
+    )
+
+    args = parser.parse_args()
+    settings = Settings()  # type: ignore[call-arg]
+
+    if args.command == "serve":
+        from canvas_mcp.app import build_server
+
+        toolsets = [t.strip() for t in args.tools.split(",") if t.strip()]
+        build_server(settings, toolsets).run()
+    elif args.command == "index":
+        from canvas_mcp.index.pipeline import build_pipeline
+
+        build_pipeline(settings).run(rebuild=args.rebuild)
+
+
+if __name__ == "__main__":
+    main()
