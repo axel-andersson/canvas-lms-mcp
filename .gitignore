@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project
+experiments/results/*
+!experiments/results/.gitkeep
+data/
+.canvas-mcp/

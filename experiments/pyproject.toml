@@ -1,0 +1,21 @@
+[project]
+name = "canvas-eval"
+version = "0.1.0"
+description = "Experiments: agent + LLM-as-a-judge evaluation of canvas-mcp"
+requires-python = ">=3.12"
+# NOTE: deliberately does not depend on canvas-mcp. The server is launched as a subprocess.
+dependencies = [
+    "mcp>=2.3,<3",
+    "pydantic>=2.7",
+    "pyyaml>=6",
+]
+
+[project.optional-dependencies]
+anthropic = ["anthropic"]
+
+[project.scripts]
+canvas-eval = "canvas_eval.__main__:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

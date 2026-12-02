@@ -1,0 +1,9 @@
+from typing import Protocol
+
+from canvas_mcp.index.models import Chunk, SearchHit
+
+
+class VectorStore(Protocol):
+    def upsert(self, chunks: list[Chunk], vectors: list[list[float]]) -> None: ...
+    def delete_item(self, item_id: str) -> None: ...
+    def query(self, vector: list[float], k: int) -> list[SearchHit]: ...
