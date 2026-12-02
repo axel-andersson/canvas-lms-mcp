@@ -56,14 +56,28 @@ class Endpoint[T: CanvasObject]:
 
 
 class GetEndpoint[T: CanvasObject](Endpoint[T]):
-    def __call__(self, *, params: dict[str, Any] | None = None, **path_params: PathParam) -> T:
+    def fetch(self, *, params: dict[str, Any] | None = None, **path_params: PathParam) -> Any:
+        """The raw JSON Canvas returned, before validation."""
         path, query = self._request(params, path_params)
-        return self._validate(self._http.get(path, **query))
+        return self._http.get(path, **query)
+
+    def parse(self, raw: Any) -> T:
+        return self._validate(raw)
+
+    def __call__(self, *, params: dict[str, Any] | None = None, **path_params: PathParam) -> T:
+        return self.parse(self.fetch(params=params, **path_params))
 
 
 class ListEndpoint[T: CanvasObject](Endpoint[T]):
+    def fetch(self, *, params: dict[str, Any] | None = None, **path_params: PathParam) -> list[Any]:
+        """The raw JSON of every page, concatenated, before validation."""
+        path, query = self._request(params, path_params)
+        return list(self._http.get_paginated(path, **query))
+
+    def parse(self, raw: list[Any]) -> list[T]:
+        return [self._validate(item) for item in raw]
+
     def __call__(
         self, *, params: dict[str, Any] | None = None, **path_params: PathParam
     ) -> list[T]:
-        path, query = self._request(params, path_params)
-        return [self._validate(item) for item in self._http.get_paginated(path, **query)]
+        return self.parse(self.fetch(params=params, **path_params))

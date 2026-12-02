@@ -19,7 +19,12 @@ def main() -> None:
     index.add_argument(
         "--rebuild", action="store_true", help="Discard the existing index and build from scratch"
     )
-    sub.add_parser("check", help="Call each Canvas endpoint for the course and report what works")
+    check = sub.add_parser("check", help="Call each Canvas endpoint for the course and report")
+    check.add_argument(
+        "--dump",
+        action="store_true",
+        help="Also write raw responses to <data_dir>/dump/<course_id>/",
+    )
 
     args = parser.parse_args()
     settings = Settings()  # type: ignore[call-arg]
@@ -27,7 +32,7 @@ def main() -> None:
     if args.command == "check":
         from canvas_mcp.canvas.check import run_check
 
-        raise SystemExit(run_check(settings))
+        raise SystemExit(run_check(settings, dump=args.dump))
     if args.command == "serve":
         from canvas_mcp.app import build_server
 

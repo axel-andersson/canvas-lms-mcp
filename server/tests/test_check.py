@@ -67,3 +67,19 @@ def test_check_reports_blocked_lists_and_discovers_ids_via_modules():
     assert status["GetAssignment"] == "skipped"
     assert status["GetFrontPage"] == "missing"
     assert all("verifier" not in r.detail for r in checker.results)
+
+
+def test_dump_writes_raw_json_and_index(tmp_path):
+    from canvas_mcp.canvas.dump import write_dump
+
+    http = CanvasHTTP(
+        "https://canvas.test", PersonalTokenAuth("t"), transport=httpx.MockTransport(handler)
+    )
+    checker = Checker(http, "7")
+    checker.run()
+    index = write_dump(checker.results, tmp_path, "Course 7").read_text()
+
+    assert "| ListFiles | unavailable |" in index
+    raw = (tmp_path / "GetFile.json").read_text()
+    assert "verifier=REDACTED" in raw and "verifier=S" not in raw
+    assert not (tmp_path / "ListFiles.json").exists()

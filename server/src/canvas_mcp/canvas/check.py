@@ -6,7 +6,7 @@ Ids for single-object endpoints come from modules first, then from lists, the sa
 an agent would discover them.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
@@ -22,13 +22,15 @@ class Result:
     name: str
     status: str  # ok | unavailable | missing | schema | error | skipped
     detail: str
+    raw: Any = None  # JSON as Canvas sent it, when the request succeeded
+    schema: type | None = field(default=None, repr=False)
 
 
 def _describe(out: Any) -> str:
     if isinstance(out, list):
         return f"{len(out)} items"
-    for field in ("title", "name", "display_name"):
-        if value := getattr(out, field, None):
+    for attr in ("title", "name", "display_name"):
+        if value := getattr(out, attr, None):
             return f"{value!r}"
     return "ok"
 
@@ -46,23 +48,26 @@ class Checker:
         self._course_id = course_id
         self.results: list[Result] = []
 
-    def probe(self, endpoint: type[ep.Endpoint], **path: Any) -> Any:
+    def probe(self, endpoint: type[ep.GetEndpoint] | type[ep.ListEndpoint], **path: Any) -> Any:
         name = endpoint.__name__
         if any(v is None for v in path.values()):
             self.results.append(Result(name, "skipped", "no id found to try"))
             return None
+        instance = endpoint(self._http)
+        raw = None
         try:
-            out = endpoint(self._http)(course_id=self._course_id, **path)
+            raw = instance.fetch(course_id=self._course_id, **path)
+            out = instance.parse(raw)
         except CanvasUnavailable as e:
             self.results.append(Result(name, "unavailable", str(e)))
         except ep.CanvasSchemaError as e:
-            self.results.append(Result(name, "schema", str(e)))
+            self.results.append(Result(name, "schema", str(e), raw, endpoint.schema))
         except httpx.HTTPStatusError as e:
             body = e.response.text[:120].replace("\n", " ")
             status = "missing" if e.response.status_code == 404 else "error"
             self.results.append(Result(name, status, f"{e.response.status_code} {body}"))
         else:
-            self.results.append(Result(name, "ok", _describe(out)))
+            self.results.append(Result(name, "ok", _describe(out), raw, endpoint.schema))
             return out
         return None
 
@@ -118,8 +123,11 @@ class Checker:
         )
 
 
-def run_check(settings: Settings) -> int:
-    """Print one line per endpoint. Returns 1 if anything failed unexpectedly, else 0."""
+def run_check(settings: Settings, dump: bool = False) -> int:
+    """Print one line per endpoint. Returns 1 if anything failed unexpectedly, else 0.
+
+    With dump, also write raw responses to <data_dir>/dump/<course_id>/ (see dump.py).
+    """
     checker = Checker(CanvasHTTP(settings.base_url, make_auth(settings)), settings.course_id)
     try:
         checker.run()
@@ -132,5 +140,13 @@ def run_check(settings: Settings) -> int:
         print(f"{r.status:<12} {r.name:<{width}}  {first}")
         for line in rest:
             print(f"{'':<12} {'':<{width}}  {line}")
+    if dump:
+        from canvas_mcp.canvas.dump import write_dump
+
+        course = checker.results[0].detail if checker.results[0].status == "ok" else ""
+        out = settings.data_dir / "dump" / settings.course_id
+        print(
+            f"\nwrote {write_dump(checker.results, out, f'Course {settings.course_id} {course}')}"
+        )
     failed = [r for r in checker.results if r.status in ("schema", "error")]
     return 1 if failed else 0
