@@ -11,8 +11,11 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="CANVAS_", env_file=".env", extra="ignore")
 
     base_url: str
-    token: str
     course_id: str
+
+    # Auth strategy, resolved by canvas.auth.make_auth(): "token" (personal access token) or "oauth" (not yet)
+    auth: str = "token"
+    token: str = ""
     data_dir: Path = Path(".canvas-mcp")
 
     # External web ingestion

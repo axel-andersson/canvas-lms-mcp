@@ -1,4 +1,4 @@
-"""CLI: `canvas-mcp serve` and `canvas-mcp index`."""
+"""CLI: `canvas-mcp serve`, `canvas-mcp index` and `canvas-mcp check`."""
 
 import argparse
 
@@ -19,10 +19,15 @@ def main() -> None:
     index.add_argument(
         "--rebuild", action="store_true", help="Discard the existing index and build from scratch"
     )
+    sub.add_parser("check", help="Call each Canvas endpoint for the course and report what works")
 
     args = parser.parse_args()
     settings = Settings()  # type: ignore[call-arg]
 
+    if args.command == "check":
+        from canvas_mcp.canvas.check import run_check
+
+        raise SystemExit(run_check(settings))
     if args.command == "serve":
         from canvas_mcp.app import build_server
 
