@@ -2,15 +2,17 @@
 
 Entry points are the course (syllabus), the front page, modules, and every list Canvas
 lets this user see. Lists may be unavailable and modules may not exist, so no single
-entry point is relied on. Items are fetched once each and parsed; nothing is downloaded.
+entry point is relied on. Items are fetched once each and parsed; file contents are
+downloaded and extracted when small enough and of a supported type (content.open_item).
 """
 
 from collections import deque
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
-from canvas_mcp.canvas import CourseAPI, NotAvailable, NotFound, get_item
+from canvas_mcp.canvas import CourseAPI, NotAvailable, NotFound
 from canvas_mcp.canvas.models import Ref
+from canvas_mcp.content import MB, open_item
 from canvas_mcp.parse import ParseContext, Parsed, parse
 
 
@@ -30,7 +32,7 @@ class EntryPoint:
 
 
 def walk(
-    course: CourseAPI, base_url: str, limit: int = 1000
+    course: CourseAPI, base_url: str, limit: int = 1000, max_file_bytes: int = 20 * MB
 ) -> tuple[list[EntryPoint], Iterator[Visit]]:
     """Returns entry point results and a lazy iterator over every reachable item."""
     info = course.get_course()
@@ -66,7 +68,7 @@ def walk(
                 continue
             seen.add(ref)
             try:
-                parsed = parse(get_item(course, ref), ctx)
+                parsed = open_item(course, ref, ctx, max_file_bytes)
             except (NotAvailable, NotFound) as e:
                 yield Visit(ref=ref, found_via=via, error=f"{type(e).__name__}: {e}")
                 continue

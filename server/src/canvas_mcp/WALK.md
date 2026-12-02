@@ -85,13 +85,14 @@ sequential requests (see `file.throttling.html`).
 
 ## Not done yet
 
-- **File contents.** Files are visited as metadata only. Extraction (PDF, PPTX, text)
-  is the next task; see `.handovers/0001_file-ingestion_2026-12-02.md`.
+- **File contents.** Files are opened through `content.open_item`: PDF, PPTX and text
+  files under `CANVAS_MAX_FILE_MB` are downloaded and extracted by `parse/files/`.
+  Images, audio/video, notebooks (`.ipynb`) and unknown binaries stay metadata only.
 - **External web pages.** `web_allowed_domains` and `web_max_depth` in `config.py` are
   meant to let the index follow external links one or more hops. Not implemented.
 - **Index build.** `canvas-mcp index` should walk the course and chunk and embed
   `for_embedding(parsed)`, keeping `parsed.ref` and `parsed.metadata` on each chunk.
-  The old `index/sources` → `index/extract` path in `index/SCAFFOLD.md` predates
-  `parse/` and should be replaced by this.
+  The old `index/sources` path in `index/SCAFFOLD.md` predates `parse/` and should be
+  replaced by this.
 - **Discussion links.** Announcements are discussion topics in Canvas, so some
   "discussion, not available" links may be announcements that could be opened.

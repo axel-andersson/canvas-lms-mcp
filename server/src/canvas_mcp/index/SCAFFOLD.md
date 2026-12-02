@@ -2,7 +2,8 @@
 
 > **Out of date.** This is the original scaffold. Content is now found by `walk.py` and
 > formatted by `parse/` (see `../WALK.md`). The index should consume `Parsed` items from
-> the walk, so `sources/`, `extract/` and `links.py` below are likely to be replaced.
+> the walk, so `sources/` and `links.py` below are likely to be replaced. `extract/` is
+> gone: file contents are extracted by `parse/files/` (PDF, PPTX, text).
 > The chunk, embed, store and graph parts still apply.
 
 ```

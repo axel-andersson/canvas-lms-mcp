@@ -134,27 +134,25 @@ dependencies = [
     { name = "mcp" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
+    { name = "pymupdf" },
+    { name = "python-pptx" },
 ]
 
 [package.optional-dependencies]
 index = [
-    { name = "beautifulsoup4" },
-    { name = "pymupdf" },
-    { name = "python-pptx" },
     { name = "trafilatura" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "beautifulsoup4", specifier = ">=4.12" },
-    { name = "beautifulsoup4", marker = "extra == 'index'", specifier = ">=4.12" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "markdownify", specifier = ">=0.13" },
     { name = "mcp", specifier = ">=2.3,<3" },
     { name = "pydantic", specifier = ">=2.7" },
     { name = "pydantic-settings", specifier = ">=2.3" },
-    { name = "pymupdf", marker = "extra == 'index'", specifier = ">=1.24" },
-    { name = "python-pptx", marker = "extra == 'index'", specifier = ">=1.0" },
+    { name = "pymupdf", specifier = ">=1.24" },
+    { name = "python-pptx", specifier = ">=1.0" },
     { name = "trafilatura", marker = "extra == 'index'", specifier = ">=1.12" },
 ]
 provides-extras = ["index"]

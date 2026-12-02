@@ -166,7 +166,7 @@ def _(a: Announcement, ctx: ParseContext) -> Parsed:
     return Parsed(ref=a.ref, title=a.title, text=text, metadata=meta, links=links + attached)
 
 
-def _size(n: int | None) -> str | None:
+def human_size(n: int | None) -> str | None:
     if n is None:
         return None
     for unit in ("B", "KB", "MB", "GB"):
@@ -185,7 +185,7 @@ def _(f: File, ctx: ParseContext) -> Parsed:
             "File",
             str(f.ref),
             f.content_type,
-            _size(f.size),
+            human_size(f.size),
             f"updated {updated}" if updated else None,
         ),
         _lock(f),

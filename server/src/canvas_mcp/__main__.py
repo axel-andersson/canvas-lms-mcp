@@ -39,10 +39,16 @@ def main() -> None:
         raise SystemExit(run_check(settings, dump=args.dump))
     if args.command == "dump":
         from canvas_mcp.canvas import make_course_api
+        from canvas_mcp.content import MB
         from canvas_mcp.export import write_formatted
         from canvas_mcp.walk import walk
 
-        entries, visits = walk(make_course_api(settings), settings.base_url, limit=args.limit)
+        entries, visits = walk(
+            make_course_api(settings),
+            settings.base_url,
+            limit=args.limit,
+            max_file_bytes=int(settings.max_file_mb * MB),
+        )
         out = settings.data_dir / "dump" / settings.course_id / "formatted"
         print(f"wrote {write_formatted(entries, visits, out)}")
         return

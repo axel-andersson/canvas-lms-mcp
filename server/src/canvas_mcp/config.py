@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     token: str = ""
     data_dir: Path = Path(".canvas-mcp")
 
+    # Files larger than this are not downloaded; their items show metadata only
+    max_file_mb: float = 20
+
     # External web ingestion
     web_allowed_domains: Annotated[list[str], NoDecode] = []  # comma-separated in env
     web_max_depth: int = 1
