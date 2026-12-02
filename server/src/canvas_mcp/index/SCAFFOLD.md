@@ -1,5 +1,10 @@
 # index/
 
+> **Out of date.** This is the original scaffold. Content is now found by `walk.py` and
+> formatted by `parse/` (see `../WALK.md`). The index should consume `Parsed` items from
+> the walk, so `sources/`, `extract/` and `links.py` below are likely to be replaced.
+> The chunk, embed, store and graph parts still apply.
+
 ```
 Sources ──RawItem──▶ Extractors ──Document──▶ Chunker ──Chunk──▶ Embedder ──▶ VectorStore
                          │
