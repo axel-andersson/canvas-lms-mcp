@@ -1,0 +1,5 @@
+label: rag-only
+browse: false
+literal: true
+semantic: true
+graph: false

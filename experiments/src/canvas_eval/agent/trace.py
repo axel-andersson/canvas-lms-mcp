@@ -24,7 +24,7 @@ class Turn(BaseModel):
 
 class Trace(BaseModel):
     question_id: str
-    condition: str
+    components: str  # Components.key, e.g. "browse+literal+semantic"
     answer: str
     turns: list[Turn]
     stopped_by: str  # "answer" | "max_turns" | "error"

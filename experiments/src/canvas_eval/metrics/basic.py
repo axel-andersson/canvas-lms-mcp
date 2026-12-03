@@ -15,7 +15,9 @@ class MeanTokens:
     name = "mean_tokens"
 
     def compute(self, traces: list[Trace], judgments: list[Judgment]) -> float:
-        totals = [sum(t.usage.input_tokens + t.usage.output_tokens for t in tr.turns) for tr in traces]
+        totals = [
+            sum(t.usage.input_tokens + t.usage.output_tokens for t in tr.turns) for tr in traces
+        ]
         return sum(totals) / len(totals) if totals else 0.0
 
 

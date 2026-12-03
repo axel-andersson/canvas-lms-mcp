@@ -1,1 +1,1 @@
-<!-- Agent system prompt, identical across conditions apart from tool availability. TODO -->
+<!-- Agent system prompt, identical across component configs apart from tool availability. TODO -->

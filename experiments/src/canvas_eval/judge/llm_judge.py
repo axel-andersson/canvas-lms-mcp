@@ -9,5 +9,5 @@ class LLMJudge:
     def __init__(self, llm: LLM) -> None:
         self.llm = llm
 
-    def score(self, question: Question, answer: str, condition: str) -> Judgment:
+    def score(self, question: Question, answer: str, components: str) -> Judgment:
         raise NotImplementedError

@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from canvas_eval.conditions import ServerLaunch
+from canvas_eval.components import ServerLaunch
 
 
 @asynccontextmanager

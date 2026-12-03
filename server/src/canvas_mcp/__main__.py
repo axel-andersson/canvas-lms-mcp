@@ -2,7 +2,7 @@
 
 import argparse
 
-from canvas_mcp.config import ALL_TOOLSETS, Settings
+from canvas_mcp.config import COMPONENTS, Settings
 
 
 def main() -> None:
@@ -10,11 +10,13 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command", required=True)
 
     serve = sub.add_parser("serve", help="Run the MCP server over stdio")
-    serve.add_argument(
-        "--tools",
-        default=",".join(ALL_TOOLSETS),
-        help=f"Comma-separated toolsets to expose ({', '.join(ALL_TOOLSETS)})",
-    )
+    for name in COMPONENTS:
+        serve.add_argument(
+            f"--{name}",
+            action=argparse.BooleanOptionalAction,
+            default=None,
+            help=f"Turn the {name} component on or off (default: CANVAS_{name.upper()}, on)",
+        )
     index = sub.add_parser("index", help="Build or update the search index and link graph")
     index.add_argument(
         "--rebuild", action="store_true", help="Discard the existing index and build from scratch"
@@ -43,14 +45,10 @@ def main() -> None:
         from canvas_mcp.content import MB
         from canvas_mcp.export import write_formatted
         from canvas_mcp.walk import walk
-        from canvas_mcp.web import DEFAULT_DENIED, WebFetcher
+        from canvas_mcp.web import make_web_fetcher
 
         max_bytes = int(settings.max_file_mb * MB)
-        web = None
-        if settings.web_enabled and not args.no_web:
-            cache = settings.data_dir / "web-cache"
-            denied = settings.web_denied_domains or DEFAULT_DENIED
-            web = WebFetcher(max_bytes, cache, denied=denied)
+        web = None if args.no_web else make_web_fetcher(settings)
         entries, visits = walk(
             make_course_api(settings),
             settings.base_url,
@@ -64,8 +62,8 @@ def main() -> None:
     if args.command == "serve":
         from canvas_mcp.app import build_server
 
-        toolsets = [t.strip() for t in args.tools.split(",") if t.strip()]
-        build_server(settings, toolsets).run()
+        chosen = {n: getattr(args, n) for n in COMPONENTS if getattr(args, n) is not None}
+        build_server(settings.model_copy(update=chosen)).run()
     elif args.command == "index":
         from canvas_mcp.index.pipeline import build_pipeline
 

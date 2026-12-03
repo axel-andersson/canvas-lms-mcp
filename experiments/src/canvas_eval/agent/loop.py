@@ -8,13 +8,13 @@ from canvas_eval.llm import LLM
 
 class ToolUseAgent:
     def __init__(
-        self, llm: LLM, session: ClientSession | None, system: str, max_turns: int, condition: str
+        self, llm: LLM, session: ClientSession | None, system: str, max_turns: int, components: str
     ) -> None:
         self.llm = llm
         self.session = session  # None = baseline, no tools
         self.system = system
         self.max_turns = max_turns
-        self.condition = condition
+        self.components = components
 
     async def run(self, question_id: str, question: str) -> Trace:
         # TODO: list tools from session -> ToolSpec; loop llm.complete / session.call_tool,

@@ -6,7 +6,7 @@ from typing import Annotated
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-ALL_TOOLSETS = ("browse", "search", "graph")
+COMPONENTS = ("browse", "literal", "semantic", "graph")
 
 
 class Settings(BaseSettings):
@@ -24,6 +24,24 @@ class Settings(BaseSettings):
 
     # Files larger than this are not downloaded; their items show metadata only
     max_file_mb: float = 20
+
+    # Components, each on or off (`canvas-mcp serve --no-graph` etc. override these):
+    #   browse    live navigation: course_overview, list_items, open (no index needed)
+    #   literal   search: exact / keyword matching over indexed chunks
+    #   semantic  search: embedding similarity over indexed chunks
+    #   graph     search: each hit also gets context from the course's link graph
+    # The search tool exists when literal or semantic is on; graph needs one of them.
+    browse: bool = True
+    literal: bool = True
+    semantic: bool = True
+    graph: bool = True
+
+    @property
+    def search(self) -> bool:
+        return self.literal or self.semantic
+
+    # Browse tools: longer items are shown as an outline plus the first part
+    browse_max_chars: int = 12000
 
     # External pages and files the course links to (see web/ and walk.py)
     web_enabled: bool = True
