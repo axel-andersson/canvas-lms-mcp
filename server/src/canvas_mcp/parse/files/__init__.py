@@ -2,6 +2,7 @@
 
     reason = skip_reason(file, max_bytes)      # None: worth downloading
     parsed = parse_file(file, data, ctx)        # header + metadata from parse(File), plus text
+    parsed = with_contents(base, extract, data, ctx)   # the same for any Parsed header (web)
 
 Extractors (pdf, pptx, text) are pure: bytes in, sections out. No network here.
 """
@@ -18,12 +19,29 @@ from canvas_mcp.parse.files.models import FileContent, Section
 from canvas_mcp.parse.links import resolve
 from canvas_mcp.parse.models import ParseContext, Parsed
 
-__all__ = ["FileContent", "Section", "extractor_for", "parse_file", "skip_reason"]
+__all__ = [
+    "Extractor",
+    "FileContent",
+    "Section",
+    "extractor_for",
+    "parse_file",
+    "skip_reason",
+    "with_contents",
+]
 
 Extractor = Callable[[bytes], FileContent]
 
-# What corrupt or mislabelled files raise: pymupdf (RuntimeError), python-pptx (zip, KeyError)
-_BROKEN = (ValueError, RuntimeError, KeyError, OSError, zipfile.BadZipFile)
+# What corrupt, mislabelled or unusual files raise: pymupdf (RuntimeError), python-pptx
+# (zip, KeyError, and AttributeError/TypeError on parts it doesn't expect)
+_BROKEN = (
+    ValueError,
+    RuntimeError,
+    KeyError,
+    OSError,
+    zipfile.BadZipFile,
+    AttributeError,
+    TypeError,
+)
 
 _BY_TYPE: dict[str, Extractor] = {
     "application/pdf": pdf.extract,
@@ -32,10 +50,10 @@ _BY_TYPE: dict[str, Extractor] = {
 _TEXT_TYPES = {"application/x-sh", "application/x-python", "application/json", "application/x-tex"}
 
 
-def extractor_for(file: File) -> Extractor | None:
-    """By content type, falling back to the extension (Canvas sends octet-stream at times)."""
-    mime = (file.content_type or "").split(";")[0].strip().lower()
-    suffix = PurePosixPath(file.name).suffix.lower()
+def extractor_for(name: str, content_type: str | None) -> Extractor | None:
+    """By content type, falling back to the extension (servers send octet-stream at times)."""
+    mime = (content_type or "").split(";")[0].strip().lower()
+    suffix = PurePosixPath(name).suffix.lower()
     if mime in _BY_TYPE:
         return _BY_TYPE[mime]
     if suffix == ".pdf":
@@ -55,7 +73,7 @@ def skip_reason(file: File, max_bytes: int) -> str | None:
         return "locked"
     if file.media:
         return "audio/video"
-    if extractor_for(file) is None:
+    if extractor_for(file.name, file.content_type) is None:
         return f"unsupported type ({file.content_type or 'unknown'})"
     if file.size is None:
         return "unknown size"
@@ -69,12 +87,14 @@ def _body(content: FileContent) -> str:
     return "\n\n".join(b.strip() for b in blocks if b.strip())
 
 
-def parse_file(
-    file: File, data: bytes | None, ctx: ParseContext, skipped: str | None = None
+def with_contents(
+    base: Parsed,
+    extract: Extractor | None,
+    data: bytes | None,
+    ctx: ParseContext,
+    skipped: str | None = None,
 ) -> Parsed:
-    """parse(File) plus the file's text. Without data, a note says why it is missing."""
-    base = parse(file, ctx)
-    extract = extractor_for(file)
+    """`base` (header and metadata) plus the extracted text. Without data, a note says why."""
     if data is None or extract is None:
         note = f"_Contents not read: {skipped or 'not downloaded'}._"
         return base.model_copy(update={"text": f"{base.text}\n\n{note}"})
@@ -91,3 +111,11 @@ def parse_file(
     return base.model_copy(
         update={"text": f"{base.text}\n\n{body}", "metadata": meta, "links": base.links + links}
     )
+
+
+def parse_file(
+    file: File, data: bytes | None, ctx: ParseContext, skipped: str | None = None
+) -> Parsed:
+    """parse(File) plus the file's text."""
+    extract = extractor_for(file.name, file.content_type)
+    return with_contents(parse(file, ctx), extract, data, ctx, skipped)

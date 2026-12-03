@@ -18,6 +18,7 @@ class Kind(StrEnum):
     ASSIGNMENT = "assignment"
     ANNOUNCEMENT = "announcement"
     MODULE = "module"
+    WEB = "web"  # outside Canvas: id is the absolute URL (web:https://...)
 
 
 class Ref(BaseModel):

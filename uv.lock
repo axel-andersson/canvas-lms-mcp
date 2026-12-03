@@ -136,10 +136,6 @@ dependencies = [
     { name = "pydantic-settings" },
     { name = "pymupdf" },
     { name = "python-pptx" },
-]
-
-[package.optional-dependencies]
-index = [
     { name = "trafilatura" },
 ]
 
@@ -153,7 +149,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.3" },
     { name = "pymupdf", specifier = ">=1.24" },
     { name = "python-pptx", specifier = ">=1.0" },
-    { name = "trafilatura", marker = "extra == 'index'", specifier = ">=1.12" },
+    { name = "trafilatura", specifier = ">=2.0" },
 ]
 provides-extras = ["index"]
 

@@ -53,7 +53,9 @@ class CourseAPI(Protocol):
 
 
 def get_item(course: CourseAPI, ref: Ref) -> Item:
-    """Fetch whatever a ref points to."""
+    """Fetch whatever a ref points to. Web refs are not course items (see content.open_item)."""
+    if ref.kind is Kind.WEB:
+        raise ValueError(f"{ref} is not a course item")
     getters = {
         Kind.PAGE: course.get_page,
         Kind.ASSIGNMENT: course.get_assignment,

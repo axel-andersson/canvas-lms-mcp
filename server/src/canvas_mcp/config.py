@@ -25,11 +25,12 @@ class Settings(BaseSettings):
     # Files larger than this are not downloaded; their items show metadata only
     max_file_mb: float = 20
 
-    # External web ingestion
-    web_allowed_domains: Annotated[list[str], NoDecode] = []  # comma-separated in env
-    web_max_depth: int = 1
+    # External pages and files the course links to (see web/ and walk.py)
+    web_enabled: bool = True
+    # comma-separated; empty means the built-in list (web.policy.DEFAULT_DENIED)
+    web_denied_domains: Annotated[list[str], NoDecode] = []
 
-    @field_validator("web_allowed_domains", mode="before")
+    @field_validator("web_denied_domains", mode="before")
     @classmethod
     def _split_commas(cls, value: object) -> object:
         if isinstance(value, str):

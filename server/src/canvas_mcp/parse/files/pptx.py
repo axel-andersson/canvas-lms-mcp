@@ -57,8 +57,9 @@ def extract(data: bytes) -> FileContent:
             elif getattr(shape, "has_table", False) and shape.has_table:
                 body += ["", *_table(shape), ""]
         notes = ""
-        if slide.has_notes_slide:
-            notes = slide.notes_slide.notes_text_frame.text.strip()
+        frame = slide.notes_slide.notes_text_frame if slide.has_notes_slide else None
+        if frame is not None:  # a notes slide may have no notes placeholder
+            notes = frame.text.strip()
         text = "\n".join(body).strip()
         if notes:
             text = f"{text}\n\n**Notes:** {notes}".strip()

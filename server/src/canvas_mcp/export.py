@@ -5,6 +5,7 @@ front matter. index.md lists entry points and every item with how it was found. 
 inspection aid: nothing reads these files.
 """
 
+import hashlib
 import re
 from collections.abc import Iterable
 from pathlib import Path
@@ -23,6 +24,10 @@ def _front_matter(p: Parsed) -> str:
 def _path(visit: Visit) -> Path:
     if visit.ref is None:
         return Path("course.md")
+    if visit.ref.kind == "web":  # id is a URL: readable prefix + hash, unique and short
+        digest = hashlib.sha1(visit.ref.id.encode()).hexdigest()[:8]
+        name = _UNSAFE.sub("_", visit.ref.id.split("://", 1)[-1])[:80].strip("_")
+        return Path("web") / f"{name}_{digest}.md"
     return Path(str(visit.ref.kind)) / f"{_UNSAFE.sub('_', visit.ref.id)}.md"
 
 

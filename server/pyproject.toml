@@ -12,11 +12,12 @@ dependencies = [
     "markdownify>=0.13",
     "pymupdf>=1.24",
     "python-pptx>=1.0",
+    "trafilatura>=2.0",
 ]
 
 [project.optional-dependencies]
-# External web extraction for indexing. Embedding, vector store and graph backends are added when chosen.
-index = ["trafilatura>=1.12"]
+# Embedding, vector store and graph backends are added when chosen.
+index = []
 
 [project.scripts]
 canvas-mcp = "canvas_mcp.__main__:main"

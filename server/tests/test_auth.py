@@ -50,10 +50,10 @@ def test_make_auth_selects_strategy():
 
 
 def test_comma_separated_domains_and_empty_values(monkeypatch):
-    monkeypatch.setenv("CANVAS_WEB_ALLOWED_DOMAINS", "a.com, b.org")
+    monkeypatch.setenv("CANVAS_WEB_DENIED_DOMAINS", "a.com, b.org")
     monkeypatch.setenv("CANVAS_TOKEN", "")
     s = _settings()
-    assert s.web_allowed_domains == ["a.com", "b.org"]
+    assert s.web_denied_domains == ["a.com", "b.org"]
     assert s.token == ""
-    monkeypatch.setenv("CANVAS_WEB_ALLOWED_DOMAINS", "")
-    assert _settings().web_allowed_domains == []
+    monkeypatch.setenv("CANVAS_WEB_DENIED_DOMAINS", "")
+    assert _settings().web_denied_domains == []  # empty: the built-in list is used

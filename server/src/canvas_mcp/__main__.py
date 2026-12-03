@@ -29,6 +29,7 @@ def main() -> None:
         "dump", help="Walk the course and write each item as formatted Markdown, for inspection"
     )
     dump.add_argument("--limit", type=int, default=1000, help="Stop after this many items")
+    dump.add_argument("--no-web", action="store_true", help="Don't follow external links")
 
     args = parser.parse_args()
     settings = Settings()  # type: ignore[call-arg]
@@ -42,12 +43,20 @@ def main() -> None:
         from canvas_mcp.content import MB
         from canvas_mcp.export import write_formatted
         from canvas_mcp.walk import walk
+        from canvas_mcp.web import DEFAULT_DENIED, WebFetcher
 
+        max_bytes = int(settings.max_file_mb * MB)
+        web = None
+        if settings.web_enabled and not args.no_web:
+            cache = settings.data_dir / "web-cache"
+            denied = settings.web_denied_domains or DEFAULT_DENIED
+            web = WebFetcher(max_bytes, cache, denied=denied)
         entries, visits = walk(
             make_course_api(settings),
             settings.base_url,
             limit=args.limit,
-            max_file_bytes=int(settings.max_file_mb * MB),
+            max_file_bytes=max_bytes,
+            web=web,
         )
         out = settings.data_dir / "dump" / settings.course_id / "formatted"
         print(f"wrote {write_formatted(entries, visits, out)}")
