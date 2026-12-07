@@ -1,5 +1,5 @@
-label: graphrag
+label: browse-hybrid
 browse: true
 literal: true
 semantic: true
-graph: true
+graph: false

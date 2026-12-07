@@ -1,5 +1,5 @@
-label: rag
+label: browse-dense
 browse: true
-literal: true
+literal: false
 semantic: true
 graph: false

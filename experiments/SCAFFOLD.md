@@ -32,10 +32,12 @@ only for tables and plots. Traces and judgments record `Components.key`
 | Label | browse | literal | semantic | graph |
 |---|---|---|---|---|
 | `baseline` | | | | |
-| `api` | ✓ | | | |
-| `rag` | ✓ | ✓ | ✓ | |
-| `graphrag` | ✓ | ✓ | ✓ | ✓ |
-| `rag-only` | | ✓ | ✓ | |
+| `browse` | ✓ | | | |
+| `browse-bm25` | ✓ | ✓ | | |
+| `browse-dense` | ✓ | | ✓ | |
+| `browse-hybrid` | ✓ | ✓ | ✓ | |
+| `browse-hybrid-graph` | ✓ | ✓ | ✓ | ✓ |
+| `hybrid` | | ✓ | ✓ | |
 
-Further ablations (e.g. `semantic` without `literal`) are just another file.
+Further ablations (e.g. `semantic` without `browse`) are just another file.
 
