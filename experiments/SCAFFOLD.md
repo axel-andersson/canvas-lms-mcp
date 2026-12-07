@@ -38,6 +38,7 @@ only for tables and plots. Traces and judgments record `Components.key`
 | `browse-hybrid` | ✓ | ✓ | ✓ | |
 | `browse-hybrid-graph` | ✓ | ✓ | ✓ | ✓ |
 | `hybrid` | | ✓ | ✓ | |
+| `hybrid-graph` | | ✓ | ✓ | ✓ |
 
 Further ablations (e.g. `semantic` without `browse`) are just another file.
 
