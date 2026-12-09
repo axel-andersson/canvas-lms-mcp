@@ -55,3 +55,15 @@ def test_system_prompt_mentions_tools_only_when_there_are_some():
     with_tools, without = system_prompt(tools=True), system_prompt(tools=False)
     assert "tools" in with_tools and "tools" not in without
     assert "{" not in with_tools + without
+
+
+def test_resumed_run_refuses_a_changed_config(tmp_path):
+    from canvas_eval.run import _keep_config
+
+    config, copy = tmp_path / "agent.yaml", tmp_path / "copy.yaml"
+    config.write_text("a")
+    _keep_config(config, copy)
+    _keep_config(config, copy)  # same config: fine
+    config.write_text("b")
+    with pytest.raises(SystemExit, match="new run id"):
+        _keep_config(config, copy)

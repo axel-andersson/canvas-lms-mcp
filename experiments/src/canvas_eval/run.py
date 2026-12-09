@@ -18,7 +18,7 @@ from pathlib import Path
 import yaml
 from pydantic import BaseModel
 
-from canvas_eval.agent import ToolUseAgent, Trace
+from canvas_eval.agent import Agent, ToolUseAgent, Trace
 from canvas_eval.agent.mcp_client import stdio
 from canvas_eval.components import load_components
 from canvas_eval.dataset import Question, load_questions
@@ -60,7 +60,7 @@ def read_traces(path: Path) -> list[Trace]:
 
 
 async def run_questions(
-    questions: list[Question], agent: ToolUseAgent, out: Path, concurrency: int = 4
+    questions: list[Question], agent: Agent, out: Path, concurrency: int = 4
 ) -> list[Trace]:
     """Run the questions not yet done for this agent's component config; append each trace."""
     done = {
@@ -89,6 +89,13 @@ async def run_questions(
     return list(await asyncio.gather(*(one(q) for q in todo)))
 
 
+def _keep_config(path: Path, copy: Path) -> None:
+    """Copy a config into the run; a resumed run must use the same config it started with."""
+    if copy.exists() and copy.read_text() != path.read_text():
+        raise SystemExit(f"{path} differs from {copy}, used earlier in this run: use a new run id")
+    shutil.copy(path, copy)
+
+
 def _server_env() -> dict[str, str]:
     """Variables the server subprocess needs beyond the few the MCP SDK passes on: CANVAS_*
     settings, and LD_LIBRARY_PATH (the Nix dev shell sets it for prebuilt wheels)."""
@@ -115,7 +122,7 @@ async def run(
     run_dir = results / (run_id or default_run_id(config.llm.model))
     (run_dir / "configs").mkdir(parents=True, exist_ok=True)
     for path in [agent_config, *components]:
-        shutil.copy(path, run_dir / "configs" / path.name)
+        _keep_config(path, run_dir / "configs" / path.name)
 
     llm = make_llm(config.llm)
     server_env = _server_env()
