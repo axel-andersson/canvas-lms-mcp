@@ -14,11 +14,9 @@ import openai
 
 from canvas_eval.llm.base import ContextLimitExceeded, Message, Response, ToolCall, ToolSpec, Usage
 
-# vLLM: "This model's maximum context length is N tokens", "... longer than the maximum
-# model length", "input tokens ... exceed"
-CONTEXT_ERROR = re.compile(
-    r"context length|model length|context window|input tokens", re.IGNORECASE
-)
+# vLLM: "This model's maximum context length is N tokens ...",
+# "The decoder prompt (length N) is longer than the maximum model length of M"
+CONTEXT_ERROR = re.compile(r"maximum context length|maximum model length", re.IGNORECASE)
 
 
 class OpenAICompatLLM:
