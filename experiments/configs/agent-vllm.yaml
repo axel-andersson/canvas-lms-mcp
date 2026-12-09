@@ -1,0 +1,14 @@
+# Local open-weight model on vLLM. Start the server first (see experiments/README.md):
+#   uv run --project inference vllm serve Qwen/Qwen3.5-9B --language-model-only \
+#     --enable-auto-tool-choice --tool-call-parser qwen3_coder --reasoning-parser qwen3
+llm:
+  provider: openai_compat
+  model: Qwen/Qwen3.5-9B  # must match the model vllm serves
+  base_url: http://localhost:8000/v1
+  params:  # passed unchanged to the SDK create call
+    max_tokens: 4096
+    temperature: 0
+    extra_body:
+      chat_template_kwargs: {enable_thinking: false}
+max_turns: 20
+server_dir: ../../server

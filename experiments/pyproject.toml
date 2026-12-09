@@ -3,18 +3,22 @@ name = "canvas-eval"
 version = "0.1.0"
 description = "Experiments: agent + LLM-as-a-judge evaluation of canvas-mcp"
 requires-python = ">=3.12"
-# NOTE: deliberately does not depend on canvas-mcp. The server is launched as a subprocess.
+# canvas-mcp is a dependency only for its `canvas-mcp` executable, launched as a subprocess.
+# Importing canvas_mcp is forbidden (see the import-linter contract in the root pyproject).
 dependencies = [
+    "anthropic>=2.16.0",
+    "canvas-mcp",
     "mcp>=2.3,<3",
+    "openai>=3.66.0",
     "pydantic>=2.7",
     "pyyaml>=6",
 ]
 
-[project.optional-dependencies]
-anthropic = ["anthropic"]
-
 [project.scripts]
 canvas-eval = "canvas_eval.__main__:main"
+
+[tool.uv.sources]
+canvas-mcp = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]
