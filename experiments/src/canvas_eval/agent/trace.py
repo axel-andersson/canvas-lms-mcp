@@ -1,11 +1,13 @@
 """What one agent run records: everything needed for judging and metrics."""
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel
 
-from canvas_eval.llm.base import Usage
+from canvas_eval.llm.base import Message, Usage
+
+StoppedBy = Literal["answer", "max_turns", "context_limit", "error"]
 
 
 class ToolEvent(BaseModel):
@@ -18,6 +20,8 @@ class ToolEvent(BaseModel):
 
 
 class Turn(BaseModel):
+    """One model call, and the tool calls it asked for."""
+
     usage: Usage
     tool_events: list[ToolEvent] = []
 
@@ -25,7 +29,12 @@ class Turn(BaseModel):
 class Trace(BaseModel):
     question_id: str
     components: str  # Components.key, e.g. "browse+literal+semantic"
-    answer: str
+    provider: str
+    model: str
+    answer: str  # empty unless stopped_by == "answer"
+    stopped_by: StoppedBy
+    error: str | None = None
     turns: list[Turn]
-    stopped_by: str  # "answer" | "max_turns" | "error"
+    messages: list[Message]  # full transcript, starting with the question
     started_at: datetime
+    duration_s: float

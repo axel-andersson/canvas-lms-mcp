@@ -1,4 +1,9 @@
 llm:
   provider: anthropic
-  model: claude-opus-5-5
+  model: claude-haiku-5-5
+  params:  # passed unchanged to the SDK create call
+    max_tokens: 4096
+    temperature: 0
+    thinking: {type: disabled}
 max_turns: 20
+server_dir: ../../server  # relative to this file; where the server's .env lives

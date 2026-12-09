@@ -1,0 +1,4 @@
+{"id": "smoke-001", "category": "logistics", "question": "Who is the examiner for the course?", "golden_answer": "", "notes": "Smoke test only: checks the pipeline runs, not scored."}
+{"id": "smoke-002", "category": "logistics", "question": "When is the deadline for the first assignment?", "golden_answer": "", "notes": "Smoke test only: checks the pipeline runs, not scored."}
+{"id": "smoke-003", "category": "logistics", "question": "How is the final grade in the course decided?", "golden_answer": "", "notes": "Smoke test only: checks the pipeline runs, not scored."}
+{"id": "smoke-004", "category": "contents", "question": "What topics does the first lecture cover?", "golden_answer": "", "notes": "Smoke test only: checks the pipeline runs, not scored."}
