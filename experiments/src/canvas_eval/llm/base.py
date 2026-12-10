@@ -5,6 +5,15 @@ from typing import Any, Literal, Protocol
 from pydantic import BaseModel
 
 
+class LLMConfig(BaseModel):
+    """The `llm:` section of configs/agent.yaml."""
+
+    provider: Literal["anthropic", "openai_compat"]
+    model: str
+    base_url: str | None = None  # openai_compat only, e.g. http://localhost:8000/v1 for vLLM
+    params: dict[str, Any] = {}  # passed unchanged to the SDK's create call
+
+
 class ToolSpec(BaseModel):
     name: str
     description: str
@@ -15,12 +24,14 @@ class ToolCall(BaseModel):
     id: str
     name: str
     arguments: dict[str, Any]
+    invalid_arguments: str | None = None  # raw arguments text that was not a JSON object
 
 
 class Usage(BaseModel):
+    """Tokens for one model call. `input_tokens` includes cached input: totals, not billing."""
+
     input_tokens: int = 0
     output_tokens: int = 0
-    cache_read_tokens: int = 0
 
 
 class Message(BaseModel):
@@ -38,5 +49,14 @@ class Response(BaseModel):
     stop_reason: str
 
 
+class ContextLimitExceeded(Exception):
+    """The conversation no longer fits the model's context window."""
+
+
 class LLM(Protocol):
-    def complete(self, system: str, messages: list[Message], tools: list[ToolSpec]) -> Response: ...
+    provider: str
+    model: str
+
+    async def complete(
+        self, system: str, messages: list[Message], tools: list[ToolSpec]
+    ) -> Response: ...
