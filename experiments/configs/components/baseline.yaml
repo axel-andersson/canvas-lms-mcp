@@ -1,0 +1,6 @@
+label: baseline
+# no server: the model answers from its own knowledge
+browse: false
+literal: false
+semantic: false
+graph: false

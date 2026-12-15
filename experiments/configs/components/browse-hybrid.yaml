@@ -1,0 +1,5 @@
+label: browse-hybrid
+browse: true
+literal: true
+semantic: true
+graph: false

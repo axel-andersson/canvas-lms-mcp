@@ -10,7 +10,7 @@ Two packages, connected **only** through the MCP protocol:
 ## Rules
 1. **The server never imports experiments, and experiments never import the server.** Experiments launch
    `canvas-mcp serve` as a subprocess and use an MCP client. Enforced by `uv run lint-imports`.
-2. **No experiment logic in the server.** Server options (e.g. `--tools`) must make sense for any user.
+2. **No experiment logic in the server.** Server options (e.g. `--no-graph`) must make sense for any user.
 3. **Replaceable parts sit behind small interfaces.** Pattern: `base.py` (Protocol) + one file
    per implementation + a `make_*()` factory in `__init__.py`, driven by config. Code depends on
    the Protocol only. Interface methods return our own models, never vendor SDK objects.

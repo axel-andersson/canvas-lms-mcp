@@ -39,6 +39,4 @@ class Response(BaseModel):
 
 
 class LLM(Protocol):
-    def complete(
-        self, system: str, messages: list[Message], tools: list[ToolSpec]
-    ) -> Response: ...
+    def complete(self, system: str, messages: list[Message], tools: list[ToolSpec]) -> Response: ...

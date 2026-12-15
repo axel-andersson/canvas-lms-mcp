@@ -1,4 +1,0 @@
-name: api
-server:
-  command: canvas-mcp
-  args: [serve, --tools, "browse"]

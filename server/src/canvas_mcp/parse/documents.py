@@ -24,7 +24,7 @@ from canvas_mcp.parse.html import html_to_markdown
 from canvas_mcp.parse.models import Link, ParseContext, Parsed
 
 
-def _when(dt: datetime | None, ctx: ParseContext) -> str | None:
+def local_time(dt: datetime | None, ctx: ParseContext) -> str | None:
     if dt is None:
         return None
     local = dt.astimezone(ZoneInfo(ctx.time_zone)) if ctx.time_zone else dt
@@ -71,7 +71,7 @@ def _(c: Course, ctx: ParseContext) -> Parsed:
 @parse.register
 def _(p: Page, ctx: ParseContext) -> Parsed:
     body, links = html_to_markdown(p.body_html, ctx)
-    updated = _when(p.updated_at, ctx)
+    updated = local_time(p.updated_at, ctx)
     text = _join(
         _head(
             p.title,
@@ -109,7 +109,7 @@ def _rubric(rubric: list[RubricCriterion]) -> str:
 @parse.register
 def _(a: Assignment, ctx: ParseContext) -> Parsed:
     body, links = html_to_markdown(a.description_html, ctx)
-    due = _when(a.due_at, ctx)
+    due = local_time(a.due_at, ctx)
     submit = ", ".join(t.replace("_", " ") for t in a.submission_types if t != "none")
     text = _join(
         _head(
@@ -142,7 +142,7 @@ def _(a: Announcement, ctx: ParseContext) -> Parsed:
     body, links = html_to_markdown(a.message_html, ctx)
     attached = [Link(text=f.name, ref=f.ref) for f in a.attachments]
     files = "\n".join(f"- [{x.text}]({x.ref})" for x in attached)
-    posted = _when(a.posted_at, ctx)
+    posted = local_time(a.posted_at, ctx)
     text = _join(
         _head(
             a.title,
@@ -178,7 +178,7 @@ def human_size(n: int | None) -> str | None:
 
 @parse.register
 def _(f: File, ctx: ParseContext) -> Parsed:
-    updated = _when(f.updated_at, ctx)
+    updated = local_time(f.updated_at, ctx)
     text = _join(
         _head(
             f.name,
@@ -204,7 +204,7 @@ def _(f: File, ctx: ParseContext) -> Parsed:
 
 def _module_line(i: ModuleItem, ctx: ParseContext) -> tuple[str, Link | None]:
     pad = "  " * i.indent
-    due = _when(i.due_at, ctx)
+    due = local_time(i.due_at, ctx)
     extra = "".join([f" · due {due}" if due else "", " · locked" if i.locked else ""])
     if i.type == "SubHeader":
         return f"{pad}- **{i.title}**", None
@@ -225,7 +225,7 @@ def _(m: Module, ctx: ParseContext) -> Parsed:
         lines.append(line)
         if link:
             links.append(link)
-    unlock = _when(m.unlock_at, ctx)
+    unlock = local_time(m.unlock_at, ctx)
     text = _join(
         _head(m.name, "Module", str(m.ref), f"unlocks {unlock}" if unlock else None, m.state),
         "\n".join(lines),

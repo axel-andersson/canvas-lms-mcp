@@ -227,3 +227,6 @@ experiments/results/*
 !experiments/results/.gitkeep
 data/
 .canvas-mcp/
+
+# mac
+.DS_Store

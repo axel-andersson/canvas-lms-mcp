@@ -42,7 +42,7 @@ class EntryPoint:
 MAX_FILES_PER_PAGE = 100  # a textbook has ~60; more means a repository or an archive
 
 
-def _next(parsed: Parsed, web: WebFetcher | None) -> list[Ref]:
+def next_refs(parsed: Parsed, web: WebFetcher | None) -> list[Ref]:
     """Refs to visit from this item: course refs always, web refs by the rules above."""
     refs = [link.ref for link in parsed.links if link.ref]
     if web is None:
@@ -101,7 +101,7 @@ def walk(
             else:
                 queue.extend(course_refs)
 
-        enqueue(_next(root, web), "syllabus", front=True)
+        enqueue(next_refs(root, web), "syllabus", front=True)
         seen: set[Ref] = set()
         while (queue or external) and len(seen) < limit:
             ref, via = queue.popleft() if queue else external.popleft()
@@ -114,6 +114,6 @@ def walk(
                 yield Visit(ref=ref, found_via=via, error=f"{type(e).__name__}: {e}")
                 continue
             yield Visit(ref=ref, found_via=via, parsed=parsed)
-            enqueue(_next(parsed, web), str(ref))
+            enqueue(next_refs(parsed, web), str(ref))
 
     return entries, visits()

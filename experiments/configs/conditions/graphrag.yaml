@@ -1,4 +1,0 @@
-name: graphrag
-server:
-  command: canvas-mcp
-  args: [serve, --tools, "browse,search,graph"]
