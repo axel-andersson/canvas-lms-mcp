@@ -13,7 +13,7 @@ A standalone MCP server. It must make sense to someone who has never seen `exper
 | `walk.py` | Walks a course from every entry point (course, front page, modules, lists) following refs. See `WALK.md`. |
 | `export.py` | `canvas-mcp dump`: writes every reachable item as formatted Markdown for inspection. |
 | `tools/` | MCP tools per component (switches in `config.py`, see README): `browse/` (`course_overview`, `list_items`, `open`; live, no index) and `search/` (`search`; literal/semantic/graph). `session.py`: state shared by all tools, incl. which external pages may be opened. |
-| `index/` | `canvas-mcp index`: builds the vector index and link graph. See `index/SCAFFOLD.md`. |
+| `index/` | `canvas-mcp index`: builds the search index (chunks, full-text and vectors). See `index/README.md`. |
 | `app.py` | Builds the MCPServer with the tools of every component switched on. |
 | `config.py` | All settings (env vars, prefix `CANVAS_`), including which implementations to use. |
 

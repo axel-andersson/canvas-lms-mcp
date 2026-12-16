@@ -23,27 +23,32 @@ after it, so each later retrieval mode is measured as soon as it lands.
 
 - Change files under `index/` and `tools/search/`. Outside them, only the edits listed below.
 - Leave `walk.py`, `parse/`, `tools/__init__.py`, `tools/session.py`, `tests/fakes.py` and
-  `index/graph/` alone. Graph plugs in through the hooks from step 1.
+  `index/graph/` alone.
 - New fakes go in `tests/index_fakes.py`.
 
 ## 1. Tool contract and skeleton
 
-- `tools/search/__init__.py`: final schema `search(query: str)`, without `k`. The description
-  states `k` and that another query gets other results.
-- `tools/search/hits.py`: hit format, including one fixed line per hit
-  (`ref: file:12 · parts: 3-5`) that scripts can parse.
+The contract is what the agent sees (name, schema, description, output format); the skeleton is
+config, the CLI entry point and the file layout.
+
+- `tools/search/__init__.py`: final schema `search(query: str, course: str | None = None)`, as in
+  [multi-course.md](multi-course.md#the-course-parameter), without `k`. The description states `k`
+  and that another query gets other results. Text output only (`structured_output=False`).
+  The `courses` tool is deferred, so until multi-course lands agents learn course ids only from
+  hits and prompts.
+- `tools/search/hits.py`: the XML hit format in [search.md](search.md#tool-output).
 - `tools/search/searcher.py`: `Searcher` stub. Without an index, it returns a message saying to
-  run `canvas-mcp index`.
-- Hooks that return `[]`: `index/observers.py` (`make_observers`) and
-  `tools/search/decorators.py` (`make_decorators`).
-- `index/models.py`: `Chunk` and `Hit` as in the design. Keep `Edge`; drop the rest.
+  run `canvas-mcp index`; `serve` also logs a warning.
+- `index/models.py`: `Chunk` as in the design (`ref` is `None` for the course item) and
+  `Hit(chunk, score)`. Keep `Edge`; drop the rest.
 - `index/cli.py`: `add_parser(sub)` and `run(args, settings)`. `__main__.py`: a 2-line hook.
 - `config.py`: `chunker = "parts"`, and one appended block with `embed_model`, `chunk_tokens`,
   `search_k` and `search_n`. `vector_store` is removed.
 - Delete `index/{pipeline,links}.py`, `index/sources/`, `index/store/{base,memory}.py`,
-  `index/chunk/fixed.py` and `index/SCAFFOLD.md`, and add `index/README.md`.
+  `index/chunk/{base,fixed}.py` and `index/SCAFFOLD.md`, and add `index/README.md`. Interfaces
+  (`Chunker`, store) are written in the step that first uses them.
 - Tests: the tool's name, schema and description are the same in every combination of the
-  `literal`/`semantic`/`graph` flags; the hit format is fixed.
+  `browse`/`literal`/`semantic`/`graph` flags; the hit format is fixed; every module imports.
 
 ## 2. Indexed text and chunking
 
@@ -80,7 +85,7 @@ after it, so each later retrieval mode is measured as soon as it lands.
 
 - New files only: `experiments/src/canvas_eval/retrieval/hit_rate.py` and
   `experiments/configs/retrieval/`. It launches the server through `Components.launch()`, calls
-  `search` directly, sets `k` with `CANVAS_SEARCH_K`, and reads refs from the fixed hit line.
+  `search` directly, sets `k` with `CANVAS_SEARCH_K`, and reads refs from the `<hit …>` tags.
 - Output: hit rate@k per setup, with the misses listed for inspection.
 - After this PR: tune `chunk_tokens`, and decide whether dates stay in the indexed text.
 
@@ -112,8 +117,9 @@ after it, so each later retrieval mode is measured as soon as it lands.
   browse's budget is cut by `open` and can only be fully read in search hits).
 - Optional: re-embed only items whose `content_hash` changed.
 
-## Graph (separate branch, after step 1)
+## Graph (separate branch)
 
-Branch from main once step 1 has merged. Graph adds `graph_*` tables in `search.db`, created by
-its own code; an observer from `make_observers` records edges; a decorator from
-`make_decorators` adds context to each hit. No file from steps 1–6 needs to change.
+Graph adds `graph_*` tables in `search.db`, created by its own code. It adds two hooks when it
+starts: an observer that `build.py` calls per item to record edges, and a decorator that
+`Searcher` calls to add a `<context>` element to each hit. Those two call sites are its only
+changes to files from steps 1–6.

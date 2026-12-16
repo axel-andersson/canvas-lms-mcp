@@ -1,65 +1,24 @@
-"""Data passed between indexing steps."""
-
-from datetime import datetime
-from enum import StrEnum
+"""Data passed between indexing and search."""
 
 from pydantic import BaseModel
 
-
-class Origin(StrEnum):
-    CANVAS_PAGE = "canvas_page"
-    CANVAS_ASSIGNMENT = "canvas_assignment"
-    CANVAS_FILE = "canvas_file"
-    EXTERNAL_WEB = "external_web"
-
-
-class RawItem(BaseModel):
-    """Unparsed content as fetched by a Source."""
-
-    item_id: str  # stable id, e.g. "page:week-5" or "web:https://..."
-    origin: Origin
-    url: str
-    mime: str
-    content: bytes
-    title: str | None = None
-    fetched_at: datetime
-    updated_at: datetime | None = None
-    depth: int = 0  # link hops from Canvas (0 = in Canvas)
-
-
-class Link(BaseModel):
-    href: str
-    text: str | None = None
-
-
-class Section(BaseModel):
-    heading: str | None = None
-    text: str
-    page: int | None = None  # PDF/slide page number, for citing
-
-
-class Document(BaseModel):
-    """Extracted, format-independent content."""
-
-    item_id: str
-    origin: Origin
-    url: str
-    title: str
-    sections: list[Section]
-    links: list[Link] = []
-    fetched_at: datetime
-    content_hash: str  # for skipping unchanged items on re-index
+from canvas_mcp.canvas.models import Ref
 
 
 class Chunk(BaseModel):
-    chunk_id: str
-    item_id: str
+    """A passage of one item. Chunks never span items."""
+
+    chunk_id: str  # "{course_id}:{ref}:{n}"
+    course_id: str
+    ref: Ref | None  # None for the course item (syllabus), opened as "course"
+    title: str
+    url: str | None  # for the user, see docs/design/source-links.md
+    parts: str | None  # "3-5": the spec open(ref, pages=...) accepts; None if one part
+    label: str | None  # "Slides 3–5", "Grading"
     text: str
-    heading: str | None = None
-    page: int | None = None
 
 
-class SearchHit(BaseModel):
+class Hit(BaseModel):
     chunk: Chunk
     score: float
 

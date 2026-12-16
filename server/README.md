@@ -155,5 +155,5 @@ check the parsing of a course.
   the real one; a common cause is a wrong `--directory`, so `.env` is not found.
 - **401 / authentication errors**: the token is wrong or expired. Make a new one.
 - **"not available" for a list**: Canvas hides it from students in this course; see above.
-- **`search` fails with NotImplementedError**: the server was started without
-  `--no-literal --no-semantic --no-graph`.
+- **`search` says the index has not been built**: the server was started without
+  `--no-literal --no-semantic --no-graph`, and `canvas-mcp index` is not built yet.

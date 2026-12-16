@@ -18,7 +18,8 @@ compares them alone and together ([target-result-shape.md](../target-result-shap
 
 ## Non-goals
 
-- **Filters** in the tool schema (kind, date, module, course).
+- **Filters** in the tool schema (kind, date, module). The optional `course` parameter narrows
+  the scope ([multi-course.md](multi-course.md#the-course-parameter)).
 - **LLM-written chunk context.** It costs a call per chunk and adds a variable to the experiment.
 - **Graph context.** A stretch goal with its own design. This design keeps graph information out
   of the index ([Chunks](#chunks)).
@@ -89,10 +90,34 @@ an index built with different settings.
 
 ## Tool output
 
-Markdown, like `open`. Each hit: title, ref, label, url, and the full chunk text. Ref/url
-guidance as in [source-links.md](source-links.md#agent-guidance). Returned `web:` refs are added
-to the Session, so `open` accepts them in `browse-hybrid`. The description states `k` and that
-another query gets other results.
+`search(query: str, course: str | None = None)`. One text block of XML-tagged hits, following
+Anthropic's multi-document pattern: server fields in attributes, the chunk text verbatim inside
+`<passage>`. Optional fields (`pages`, `label`, `<url>`) are left out when absent; graph context
+would be a `<context>` element inside `<hit>`.
+
+```
+<results query="gradient descent step size" count="2">
+<hit rank="1" ref="file:4986898" course="41332" pages="3-5" label="Slides 3–5">
+<title>Lecture 4: Optimization</title>
+<url>https://canvas…/courses/41332/files/4986898</url>
+<passage>
+## Gradient descent
+…
+</passage>
+</hit>
+…
+</results>
+```
+
+- Scripts read hits with a regex over `<hit …>` lines; an XML parser would fail on the raw
+  Markdown in passages. `<` is escaped where a passage contains `<hit`, `</hit>`, `<passage` or
+  `</passage>`.
+- The tool returns text only (`structured_output=False`): Claude Code shows the model
+  `structuredContent` instead of the text when both are present.
+- The description states `k`, that another query gets other results, and that `<url>` is a link
+  for the user, not to fetch ([source-links.md](source-links.md#agent-guidance)). It does not
+  mention `open`, which is absent in search-only setups.
+- Returned `web:` refs are added to the Session, so `open` accepts them in `browse-hybrid`.
 
 ## `canvas-mcp index`
 
