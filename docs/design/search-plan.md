@@ -52,9 +52,10 @@ config, the CLI entry point and the file layout.
 
 ## 2. Indexed text and chunking
 
-- `index/text.py`: `indexable(parsed)` leaves out `module:` items. `index_text(parsed)` is
-  `for_embedding` with the ref and URL removed from the info line and "Files on this page"
-  dropped. Post-processed here, so `parse/` doesn't change.
+- `index/text.py`: `indexable(parsed)` leaves out `module:` items. `index_item(parsed, budget)`
+  is `for_embedding` with the ref and URL removed from the info line and "Files on this page"
+  dropped. Post-processed here, so `parse/` doesn't change. Parts are split from the raw text
+  first, as `open` does, so cleaning can't shift part numbers.
 - `index/chunk/parts.py`: `PartChunker` over `split_parts(text, browse_max_chars)`. It merges
   small parts and splits large ones, and sets `parts` and `label`.
 - `index/chunk/split.py`: splits one part over `chunk_tokens` at paragraph, then line, then
