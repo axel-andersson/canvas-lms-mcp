@@ -39,7 +39,7 @@ after it, so each later retrieval mode is measured as soon as it lands.
 - `index/models.py`: `Chunk` and `Hit` as in the design. Keep `Edge`; drop the rest.
 - `index/cli.py`: `add_parser(sub)` and `run(args, settings)`. `__main__.py`: a 2-line hook.
 - `config.py`: `chunker = "parts"`, and one appended block with `embed_model`, `chunk_tokens`,
-  `search_k` and `search_n`. `vector_store` stays, unused.
+  `search_k` and `search_n`. `vector_store` is removed.
 - Delete `index/{pipeline,links}.py`, `index/sources/`, `index/store/{base,memory}.py`,
   `index/chunk/fixed.py` and `index/SCAFFOLD.md`, and add `index/README.md`.
 - Tests: the tool's name, schema and description are the same in every combination of the
