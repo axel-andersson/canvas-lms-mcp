@@ -1,1 +1,1 @@
-"""Indexing: sources -> extractors -> chunker -> embedder/vector store, links -> graph."""
+"""Indexing for search: walk() -> chunker -> embedder -> store. See README.md."""

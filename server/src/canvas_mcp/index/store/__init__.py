@@ -1,13 +1,9 @@
+"""The search index: one SQLite file per data directory (search-plan.md, step 3)."""
+
 from pathlib import Path
 
-from canvas_mcp.index.store.base import VectorStore
-from canvas_mcp.index.store.memory import MemoryVectorStore
-
-__all__ = ["VectorStore", "make_vector_store"]
+FILENAME = "search.db"
 
 
-def make_vector_store(name: str, data_dir: Path) -> VectorStore:
-    match name:
-        case "memory":
-            return MemoryVectorStore(data_dir / "vectors")
-    raise ValueError(f"Unknown vector store: {name}")
+def db_path(data_dir: Path) -> Path:
+    return data_dir / FILENAME

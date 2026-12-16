@@ -56,7 +56,14 @@ class Settings(BaseSettings):
         return value
 
     # Component choices, resolved by the make_*() factories
-    chunker: str = "fixed"
+    chunker: str = "parts"
     embedder: str = "local"
-    vector_store: str = "memory"
     graph_store: str = "networkx"
+
+    # Search (docs/design/search.md). k: hits per call, the same for every setup and model.
+    # n: candidates taken from each ranking before fusion. chunk_tokens stays under the
+    # embedder's 512 to leave room for the "passage: " prefix and special tokens.
+    embed_model: str = "intfloat/multilingual-e5-small"
+    chunk_tokens: int = 400
+    search_k: int = 5
+    search_n: int = 50

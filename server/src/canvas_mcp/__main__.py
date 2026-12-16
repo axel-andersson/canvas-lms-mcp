@@ -3,6 +3,7 @@
 import argparse
 
 from canvas_mcp.config import COMPONENTS, Settings
+from canvas_mcp.index import cli as index_cli
 
 
 def main() -> None:
@@ -17,10 +18,7 @@ def main() -> None:
             default=None,
             help=f"Turn the {name} component on or off (default: CANVAS_{name.upper()}, on)",
         )
-    index = sub.add_parser("index", help="Build or update the search index and link graph")
-    index.add_argument(
-        "--rebuild", action="store_true", help="Discard the existing index and build from scratch"
-    )
+    index_cli.add_parser(sub)
     check = sub.add_parser("check", help="Call each Canvas endpoint for the course and report")
     check.add_argument(
         "--dump",
@@ -36,6 +34,8 @@ def main() -> None:
     args = parser.parse_args()
     settings = Settings()  # type: ignore[call-arg]
 
+    if args.command == "index":
+        raise SystemExit(index_cli.run(args, settings))
     if args.command == "check":
         from canvas_mcp.canvas.check import run_check
 
@@ -64,10 +64,6 @@ def main() -> None:
 
         chosen = {n: getattr(args, n) for n in COMPONENTS if getattr(args, n) is not None}
         build_server(settings.model_copy(update=chosen)).run()
-    elif args.command == "index":
-        from canvas_mcp.index.pipeline import build_pipeline
-
-        build_pipeline(settings).run(rebuild=args.rebuild)
 
 
 if __name__ == "__main__":
