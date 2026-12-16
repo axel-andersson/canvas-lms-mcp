@@ -18,6 +18,16 @@ from canvas_mcp.tools.session import Session
 log = logging.getLogger(__name__)
 
 
+def register(mcp: MCPServer, *, session: Session, settings: Settings) -> None:
+    searcher = Searcher(settings, session)
+    if not searcher.has_index:
+        log.warning("No search index in %s: run `canvas-mcp index`.", settings.data_dir)
+
+    @mcp.tool(description=description(settings.search_k), structured_output=False)
+    def search(query: str, course: str | None = None) -> str:
+        return searcher.search(query, course)
+
+
 def description(k: int) -> str:
     return f"""Search the indexed course content: pages, assignments, announcements, files \
 (such as lecture slides) and the external pages they link to. Returns the {k} best-matching \
@@ -30,13 +40,3 @@ A <url> is a link for the user: you may show it in answers, but do not fetch it.
 query: what to look for.
 course: a course id, to search only that course. Without it, every indexed course is \
 searched."""
-
-
-def register(mcp: MCPServer, *, session: Session, settings: Settings) -> None:
-    searcher = Searcher(settings, session)
-    if not searcher.has_index:
-        log.warning("No search index in %s: run `canvas-mcp index`.", settings.data_dir)
-
-    @mcp.tool(description=description(settings.search_k), structured_output=False)
-    def search(query: str, course: str | None = None) -> str:
-        return searcher.search(query, course)
