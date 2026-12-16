@@ -5,7 +5,9 @@ chunk's `parts` can be passed to `open(ref, pages=...)` to read it in place. Eve
 starts with the item's header (title and info line), so a passage keeps its context.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from itertools import pairwise
 
 from canvas_mcp.index.chunk.split import split_text
 from canvas_mcp.index.models import Chunk
@@ -16,89 +18,147 @@ COURSE_REF = "course"  # how open names the course item, whose ref is None
 GENERIC_LABEL = "Text"  # split_parts' label for an item without headings
 MAX_LABELS = 3
 
-Group = tuple[list[IndexedPart], str]  # the parts a chunk covers, and its body
+
+@dataclass(frozen=True)
+class _Group:
+    """The parts one chunk covers, and its body: their text, or a piece of one large part."""
+
+    parts: list[IndexedPart]
+    body: str
 
 
 class PartChunker:
     def __init__(
         self, budget_chars: int, max_tokens: int, count_tokens: Callable[[str], int]
     ) -> None:
-        self._budget = budget_chars  # browse's budget, so parts are numbered as open does
+        self._budget_chars = budget_chars  # browse's budget, so parts are numbered as open does
         self._max_tokens = max_tokens
-        self._count = count_tokens
+        self._count_tokens = count_tokens
 
     def chunk(self, parsed: Parsed, course_id: str) -> list[Chunk]:
-        item = index_item(parsed, self._budget)
-        # Only a header over 3/4 of the limit (a very long title) lets chunks run over it
-        room = max(self._max_tokens - self._count(item.header), self._max_tokens // 4)
-        groups = self._group(item.parts, room) or [([], "")]
+        item = index_item(parsed, self._budget_chars)
+        groups = self._group(item.parts, self._room(item.header))
+
+        if not groups:
+            groups = [_Group(parts=[], body="")]  # an item without body still gets its header
+
         ref = str(parsed.ref) if parsed.ref else COURSE_REF
         url = parsed.metadata.get("url")
+        if not isinstance(url, str):
+            url = None
+
         return [
             Chunk(
-                chunk_id=f"{course_id}:{ref}:{n}",
+                chunk_id=f"{course_id}:{ref}:{number}",
                 course_id=course_id,
                 ref=parsed.ref,
                 title=parsed.title,
-                url=url if isinstance(url, str) else None,
-                parts=_spec(parts) if parts and item.part_count > 1 else None,
-                label=_label(parts, item.unit),
-                text="\n\n".join(block for block in (item.header, body) if block),
+                url=url,
+                parts=_parts_spec(group.parts, item.part_count),
+                label=_label(group.parts, item.unit),
+                text=_join([item.header, group.body]),
             )
-            for n, (parts, body) in enumerate(groups)
+            for number, group in enumerate(groups)
         ]
 
-    def _group(self, parts: list[IndexedPart], room: int) -> list[Group]:
-        groups: list[Group] = []
+    def _room(self, header: str) -> int:
+        """Tokens left for the body after the header. A header over 3/4 of the limit (a very
+        long title) still leaves a quarter, so those chunks run over the limit."""
+        left = self._max_tokens - self._count_tokens(header)
+        return max(left, self._max_tokens // 4)
+
+    def _group(self, parts: list[IndexedPart], room: int) -> list[_Group]:
+        """Merge neighbouring parts while they fit in `room`. A part too large on its own is
+        split, and each piece becomes a group of its own."""
+        groups = []
         current: list[IndexedPart] = []
+
         for part in parts:
             if not part.text:
                 continue
-            if self._count(part.text) > room:
-                groups += _flush(current)
+
+            if self._count_tokens(part.text) > room:
+                groups.append(_Group(current, _body(current)))
+                pieces = split_text(part.text, room, self._count_tokens)
+                groups.extend(_Group([part], piece) for piece in pieces)
                 current = []
-                groups += [([part], piece) for piece in split_text(part.text, room, self._count)]
                 continue
-            if current and self._count(_body(current + [part])) > room:
-                groups += _flush(current)
-                current = []
-            current.append(part)
-        return groups + _flush(current)
+
+            if self._count_tokens(_body([*current, part])) <= room:
+                current.append(part)
+                continue
+
+            groups.append(_Group(current, _body(current)))
+            current = [part]
+
+        groups.append(_Group(current, _body(current)))
+        return [group for group in groups if group.parts]
 
 
-def _flush(parts: list[IndexedPart]) -> list[Group]:
-    return [(parts, _body(parts))] if parts else []
+def _parts_spec(parts: list[IndexedPart], part_count: int) -> str | None:
+    """Part numbers as the spec open accepts: "3", "3-5" or "1-3,5". None when open shows
+    the item as a single part."""
+    if not parts or part_count <= 1:
+        return None
 
-
-def _body(parts: list[IndexedPart]) -> str:
-    return "\n\n".join(part.text for part in parts)
-
-
-def _spec(parts: list[IndexedPart]) -> str:
-    """Part numbers as the spec open accepts: "3", "3-5" or "1-3,5"."""
     numbers = sorted({part.number for part in parts})
-    ranges: list[list[int]] = []
-    for number in numbers:
-        if ranges and number == ranges[-1][1] + 1:
-            ranges[-1][1] = number
-        else:
-            ranges.append([number, number])
-    return ",".join(f"{a}-{b}" if a != b else str(a) for a, b in ranges)
+    ranges = []
+    start = numbers[0]
+
+    for previous, number in pairwise(numbers):
+        if number != previous + 1:
+            ranges.append(_range(start, previous))
+            start = number
+
+    ranges.append(_range(start, numbers[-1]))
+    return ",".join(ranges)
+
+
+def _range(first: int, last: int) -> str:
+    return str(first) if first == last else f"{first}-{last}"
 
 
 def _label(parts: list[IndexedPart], unit: str) -> str | None:
-    """The chunk's label: "Slide 2: Attention", "Pages 3–5", or "Grading · Rubric"."""
-    labels = [part.label for part in parts if part.label]
+    if unit == "section":
+        return _section_label(parts)
+    return _paged_label(parts, unit)
+
+
+def _paged_label(parts: list[IndexedPart], unit: str) -> str | None:
+    """Pages 3–5 for several pages or slides, else the part's own label (Slide 2: Attention)."""
     numbers = sorted({part.number for part in parts})
-    if unit != "section" and len(numbers) > 1:
+    if len(numbers) > 1:
         return f"{unit.title()}s {numbers[0]}–{numbers[-1]}"
-    if unit != "section":
-        return labels[0] if labels else None
-    names = []
-    for label in labels:
-        name = label.removesuffix(" (cont.)")
+
+    labels = [part.label for part in parts if part.label]
+    return labels[0] if labels else None
+
+
+def _section_label(parts: list[IndexedPart]) -> str | None:
+    """Section names without repeats, such as Grading · Rubric; past MAX_LABELS ends in …"""
+    names: list[str] = []
+
+    for part in parts:
+        if not part.label:
+            continue
+
+        name = part.label.removesuffix(" (cont.)")
         if name != GENERIC_LABEL and name not in names:
             names.append(name)
+
     if not names:
         return None
-    return " · ".join(names[:MAX_LABELS]) + (" …" if len(names) > MAX_LABELS else "")
+
+    label = " · ".join(names[:MAX_LABELS])
+    if len(names) > MAX_LABELS:
+        label += " …"
+    return label
+
+
+def _join(blocks: Iterable[str]) -> str:
+    """Join the non-empty blocks with a blank line."""
+    return "\n\n".join(block for block in blocks if block)
+
+
+def _body(parts: list[IndexedPart]) -> str:
+    return _join(part.text for part in parts)
