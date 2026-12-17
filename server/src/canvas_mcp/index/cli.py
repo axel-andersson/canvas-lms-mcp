@@ -2,7 +2,11 @@
 heavy at module level, so `__main__` can import it for every command."""
 
 import argparse
+import logging
 import sys
+import time
+from collections.abc import Generator
+from contextlib import contextmanager
 
 from canvas_mcp.config import Settings
 
@@ -25,17 +29,47 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
     from canvas_mcp.index.manifest import IndexMismatchError
 
     course_settings = settings.model_copy(update={"course_id": args.course})
+    web = "off" if args.no_web else "on"
+    print(f"indexing course {args.course} (limit {args.limit}, web {web})", file=sys.stderr)
+    started = time.monotonic()
 
     try:
-        report = index_course(
-            course_settings, rebuild=args.rebuild, limit=args.limit, follow_web=not args.no_web
-        )
+        with _progress_to_stderr():
+            report = index_course(
+                course_settings, rebuild=args.rebuild, limit=args.limit, follow_web=not args.no_web
+            )
     except IndexMismatchError as error:
         print(f"canvas-mcp index: {error}", file=sys.stderr)
         return 1
 
     print(
         f"indexed course {args.course}: {report.items} items, {report.chunks} chunks, "
-        f"{len(report.skipped)} skipped"
+        f"{len(report.skipped)} skipped ({_duration(time.monotonic() - started)})"
     )
     return 0
+
+
+@contextmanager
+def _progress_to_stderr() -> Generator[None, None, None]:
+    """Print build.py's progress lines, and only those: other loggers (httpx logs every
+    request at INFO) stay quiet. The handler is removed afterwards."""
+    logger = logging.getLogger("canvas_mcp.index.build")
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setFormatter(logging.Formatter("%(message)s"))
+    level = logger.level
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+
+    try:
+        yield
+    finally:
+        logger.removeHandler(handler)
+        logger.setLevel(level)
+        logger.propagate = True
+
+
+def _duration(seconds: float) -> str:
+    """41 s, or 2 min 41 s."""
+    minutes, rest = divmod(round(seconds), 60)
+    return f"{minutes} min {rest} s" if minutes else f"{rest} s"

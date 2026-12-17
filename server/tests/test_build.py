@@ -145,7 +145,8 @@ def test_cli_indexes_the_given_course(
     settings = _settings(tmp_path).model_copy(update={"course_id": "999"})
 
     assert _run_cli(settings, "--course", COURSE, "--no-web") == 0
-    assert "indexed course 1: 3 items" in capsys.readouterr().out
+    output = capsys.readouterr()
+    assert "indexed course 1: 3 items" in output.out
     assert _search(settings, "tokeniser") == ["page:lab"]
 
 
@@ -156,3 +157,16 @@ def test_cli_reports_a_mismatch(
 
     assert _run_cli(_settings(tmp_path, chunk_tokens=300), "--course", COURSE) == 1
     assert "--rebuild" in capsys.readouterr().err
+
+
+def test_cli_shows_one_line_per_item(
+    tmp_path: Path, fake_canvas: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _run_cli(_settings(tmp_path), "--course", COURSE)
+    lines = capsys.readouterr().err.splitlines()
+
+    assert lines[0] == "indexing course 1 (limit 1000, web on)"
+    assert lines[1].startswith("[   1] course") and lines[1].endswith(" chunk")
+    assert any("module:3" in line and line.endswith("not indexed") for line in lines)
+    assert any("page:missing" in line and "skipped: NotFound" in line for line in lines)
+    assert lines[-1].startswith("writing ")
