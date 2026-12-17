@@ -91,6 +91,7 @@ def build_course(
     external = False
 
     for number, visit in enumerate(visits, start=1):
+        position = _position(number, visit.pending, limit)
         ref = str(visit.ref) if visit.ref else "course"
         name = _shorten(ref)
 
@@ -99,7 +100,7 @@ def build_course(
             log.info("--- external pages ---")
 
         if visit.parsed is None:
-            log.warning("[%4d] %-*s skipped: %s", number, NAME_WIDTH, name, visit.error)
+            log.warning("%s %-*s skipped: %s", position, NAME_WIDTH, name, visit.error)
             report.skipped.append(f"{ref}: {visit.error}")
             continue
 
@@ -107,11 +108,11 @@ def build_course(
             observer(visit.parsed)
 
         if not indexable(visit.parsed):
-            log.info("[%4d] %-*s not indexed", number, NAME_WIDTH, name)
+            log.info("%s %-*s not indexed", position, NAME_WIDTH, name)
             continue
 
         item_chunks = chunker.chunk(visit.parsed, course_id)
-        log.info("[%4d] %-*s %s", number, NAME_WIDTH, name, _count(len(item_chunks), "chunk"))
+        log.info("%s %-*s %s", position, NAME_WIDTH, name, _count(len(item_chunks), "chunk"))
         chunks.extend(item_chunks)
         report.items += 1
 
@@ -119,6 +120,13 @@ def build_course(
     store.replace_course(course_id, chunks)
     report.chunks = len(chunks)
     return report
+
+
+def _position(number: int, pending: int, limit: int) -> str:
+    """[  49/ 120]: this visit's number, of all found so far. The total grows as the walk
+    finds more, and stops at the limit (plus one for the course item)."""
+    total = min(number + pending, limit + 1)
+    return f"[{number:4d}/{total:4d}]"
 
 
 def _shorten(name: str) -> str:

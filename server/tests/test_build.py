@@ -166,7 +166,18 @@ def test_cli_shows_one_line_per_item(
     lines = capsys.readouterr().err.splitlines()
 
     assert lines[0] == "indexing course 1 (limit 1000, web on)"
-    assert lines[1].startswith("[   1] course") and lines[1].endswith(" chunk")
+    assert lines[1].startswith("[   1/   4] course") and lines[1].endswith(" chunk")
     assert any("module:3" in line and line.endswith("not indexed") for line in lines)
     assert any("page:missing" in line and "skipped: NotFound" in line for line in lines)
     assert lines[-1].startswith("writing ")
+    assert "[   5/   5] page:missing" in "\n".join(lines)
+
+
+def test_the_total_stops_at_the_limit(
+    tmp_path: Path, fake_canvas: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _run_cli(_settings(tmp_path), "--course", COURSE, "--limit", "1")
+    lines = capsys.readouterr().err.splitlines()
+
+    assert lines[1].startswith("[   1/   2] course")
+    assert lines[2].startswith("[   2/   2] ")

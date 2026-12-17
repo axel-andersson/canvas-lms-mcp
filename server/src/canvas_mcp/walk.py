@@ -11,6 +11,7 @@ the same host (PDF, PPTX; at most MAX_FILES_PER_PAGE, e.g. a textbook's chapter 
 Nothing is followed from external files.
 """
 
+import logging
 from collections import deque
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -23,6 +24,8 @@ from canvas_mcp.parse.web import looks_like_file
 from canvas_mcp.web import WebFetcher, normalize
 from canvas_mcp.web.policy import same_host
 
+log = logging.getLogger(__name__)
+
 
 @dataclass
 class Visit:
@@ -30,6 +33,7 @@ class Visit:
     found_via: str  # entry point or the ref that linked here
     parsed: Parsed | None = None
     error: str | None = None
+    pending: int = 0  # refs found but not opened yet; more may be found later
 
 
 @dataclass
@@ -89,9 +93,8 @@ def walk(
     seed("files", course.list_files)
 
     def visits() -> Iterator[Visit]:
-        root = parse(info, ctx)
-        yield Visit(ref=None, found_via="course", parsed=root)
         external: deque[tuple[Ref, str]] = deque()  # after every course item
+        seen: set[Ref] = set()
 
         def enqueue(refs: list[Ref], via: str, front: bool = False) -> None:
             course_refs = [(r, via) for r in refs if r.kind is not Kind.WEB]
@@ -101,8 +104,15 @@ def walk(
             else:
                 queue.extend(course_refs)
 
+        def pending() -> int:
+            """Distinct refs waiting in either queue: the same ref can be queued twice."""
+            waiting = {r for r, _ in queue} | {r for r, _ in external}
+            return len(waiting - seen)
+
+        root = parse(info, ctx)
         enqueue(next_refs(root, web), "syllabus", front=True)
-        seen: set[Ref] = set()
+        yield Visit(ref=None, found_via="course", parsed=root, pending=pending())
+
         while (queue or external) and len(seen) < limit:
             ref, via = queue.popleft() if queue else external.popleft()
             if ref in seen:
@@ -110,10 +120,17 @@ def walk(
             seen.add(ref)
             try:
                 parsed = open_item(course, ref, ctx, max_file_bytes, web)
+                found = next_refs(parsed, web)
             except (NotAvailable, NotFound) as e:
-                yield Visit(ref=ref, found_via=via, error=f"{type(e).__name__}: {e}")
+                error = f"{type(e).__name__}: {e}"
+                yield Visit(ref=ref, found_via=via, error=error, pending=pending())
                 continue
-            yield Visit(ref=ref, found_via=via, parsed=parsed)
-            enqueue(next_refs(parsed, web), str(ref))
+            except Exception as e:  # a parser bug must not end a walk of hundreds of items
+                log.warning("Could not open %s", ref, exc_info=True)
+                error = f"{type(e).__name__}: {e}"
+                yield Visit(ref=ref, found_via=via, error=error, pending=pending())
+                continue
+            enqueue(found, str(ref))
+            yield Visit(ref=ref, found_via=via, parsed=parsed, pending=pending())
 
     return entries, visits()

@@ -36,3 +36,24 @@ def test_formatted_dump(tmp_path):
     assert home.startswith("---\nkind: page\n")
     assert "## Links" in home and "- page:deep" in home
     assert (tmp_path / "course.md").exists()
+
+
+class _BrokenPage(FakeCourse):
+    """Opening page:bad raises an error no parser should, as a parser bug would."""
+
+    def get_page(self, page_id: str) -> Page:
+        if page_id == "bad":
+            raise RuntimeError("parser bug")
+        return super().get_page(page_id)
+
+
+def test_an_unexpected_error_skips_the_item_and_the_walk_goes_on():
+    home = _page(
+        "home", '<a href="/courses/1/pages/bad">x</a> <a href="/courses/1/pages/ok">y</a>', True
+    )
+    course = _BrokenPage(pages=[home, _page("bad"), _page("ok")])
+
+    by_ref = {str(v.ref): v for v in walk(course, "https://canvas.test")[1]}
+
+    assert by_ref["page:bad"].error == "RuntimeError: parser bug"
+    assert by_ref["page:ok"].parsed is not None
