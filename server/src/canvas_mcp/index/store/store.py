@@ -10,7 +10,7 @@ import json
 import sqlite3
 import threading
 from collections import defaultdict
-from collections.abc import Generator, Sequence
+from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -57,6 +57,23 @@ class ChunkStore:
             self._delete_course(course_id)
             self._insert_items(course_id, cleaned)
             self._insert_chunks(cleaned)
+
+    def read_meta(self) -> dict[str, str]:
+        """The meta table as a dict: what built the index, and when each course was indexed
+        (see index/manifest.py)."""
+        with self._lock:
+            rows = self._conn.execute("SELECT key, value FROM meta").fetchall()
+
+        return {row["key"]: row["value"] for row in rows}
+
+    def write_meta(self, values: Mapping[str, str]) -> None:
+        """Set the given keys, in one transaction; other keys are kept."""
+        with self._lock, _transaction(self._conn):
+            self._conn.executemany(
+                "INSERT INTO meta (key, value) VALUES (?, ?)"
+                " ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                values.items(),
+            )
 
     def get(self, chunk_id: str) -> Chunk | None:
         with self._lock:

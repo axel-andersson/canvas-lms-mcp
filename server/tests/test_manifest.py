@@ -1,23 +1,85 @@
+"""The manifest in search.db's meta table (search-plan.md, step 3)."""
+
+from dataclasses import replace
+from datetime import UTC, datetime
+from pathlib import Path
+
 import pytest
+from canvas_mcp.config import Settings
 from canvas_mcp.index.manifest import (
-    IndexManifest,
     IndexMismatchError,
+    Manifest,
     check_manifest,
-    write_manifest,
+    indexed_at,
+    indexed_at_meta,
 )
+from canvas_mcp.index.store.store import ChunkStore
 
 
-def test_missing_index_raises(tmp_path):
-    with pytest.raises(IndexMismatchError, match="No index"):
-        check_manifest(tmp_path, IndexManifest(embedder_id="a", dim=3, chunker="fixed"))
+@pytest.fixture
+def manifest() -> Manifest:
+    settings = Settings(_env_file=None, base_url="https://canvas.test", course_id="7")
+    return Manifest.for_settings(settings)
 
 
-def test_matching_index_passes(tmp_path):
-    write_manifest(tmp_path, IndexManifest(embedder_id="a", dim=3, chunker="fixed"))
-    check_manifest(tmp_path, IndexManifest(embedder_id="a", dim=3, chunker="fixed"))
+@pytest.fixture
+def store(tmp_path: Path) -> ChunkStore:
+    return ChunkStore(tmp_path / "search.db", read_only=False)
 
 
-def test_other_embedder_raises(tmp_path):
-    write_manifest(tmp_path, IndexManifest(embedder_id="a", dim=3, chunker="fixed"))
-    with pytest.raises(IndexMismatchError, match="--rebuild"):
-        check_manifest(tmp_path, IndexManifest(embedder_id="b", dim=3, chunker="fixed"))
+def test_an_empty_index_is_refused(store: ChunkStore, manifest: Manifest) -> None:
+    with pytest.raises(IndexMismatchError, match="empty"):
+        check_manifest(store.read_meta(), manifest)
+
+
+def test_the_same_settings_pass(store: ChunkStore, manifest: Manifest) -> None:
+    store.write_meta(manifest.as_meta())
+
+    check_manifest(store.read_meta(), manifest)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"schema_version": 0},
+        {"chunker": "fixed"},
+        {"chunk_tokens": 300},
+        {"browse_max_chars": 5000},
+        {"base_url": "https://other.canvas"},
+    ],
+)
+def test_other_settings_are_refused_with_the_rebuild_hint(
+    store: ChunkStore, manifest: Manifest, change: dict[str, object]
+) -> None:
+    store.write_meta(replace(manifest, **change).as_meta())
+
+    with pytest.raises(IndexMismatchError, match="--rebuild") as error:
+        check_manifest(store.read_meta(), manifest)
+
+    assert next(iter(change)) in str(error.value)
+    assert "/" not in str(error.value).replace("https://", "")  # no paths
+
+
+def test_indexed_at_is_kept_per_course(store: ChunkStore) -> None:
+    when = datetime(2026, 12, 17, 9, 30, tzinfo=UTC)
+    store.write_meta(indexed_at_meta("7", when))
+    store.write_meta(indexed_at_meta("8"))
+
+    meta = store.read_meta()
+    assert indexed_at(meta, "7") == when
+    assert indexed_at(meta, "8") is not None
+    assert indexed_at(meta, "9") is None
+
+
+def test_writing_meta_keeps_other_keys(store: ChunkStore, manifest: Manifest) -> None:
+    store.write_meta(manifest.as_meta())
+    store.write_meta(indexed_at_meta("7"))
+
+    check_manifest(store.read_meta(), manifest)
+
+
+def test_recreate_clears_the_manifest(store: ChunkStore, manifest: Manifest) -> None:
+    store.write_meta(manifest.as_meta())
+    store.recreate()
+
+    assert store.read_meta() == {}
