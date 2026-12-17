@@ -31,7 +31,9 @@ class PartChunker:
     def __init__(
         self, budget_chars: int, max_tokens: int, count_tokens: Callable[[str], int]
     ) -> None:
-        self._budget_chars = budget_chars  # browse's budget, so parts are numbered as open does
+        self._budget_chars = (
+            budget_chars  # browse's budget, so parts are numbered as open does
+        )
         self._max_tokens = max_tokens
         self._count_tokens = count_tokens
 
@@ -40,7 +42,9 @@ class PartChunker:
         groups = self._group(item.parts, self._room(item.header))
 
         if not groups:
-            groups = [_Group(parts=[], body="")]  # an item without body still gets its header
+            groups = [
+                _Group(parts=[], body="")
+            ]  # an item without body still gets its header
 
         ref = str(parsed.ref) if parsed.ref else COURSE_REF
         url = parsed.metadata.get("url")
@@ -125,10 +129,10 @@ def _label(parts: list[IndexedPart], unit: str) -> str | None:
 
 
 def _paged_label(parts: list[IndexedPart], unit: str) -> str | None:
-    """Pages 3–5 for several pages or slides, else the part's own label (Slide 2: Attention)."""
+    """Pages 3-5 for several pages or slides, else the part's own label (Slide 2: Attention)."""
     numbers = sorted({part.number for part in parts})
     if len(numbers) > 1:
-        return f"{unit.title()}s {numbers[0]}–{numbers[-1]}"
+        return f"{unit.title()}s {numbers[0]}-{numbers[-1]}"
 
     labels = [part.label for part in parts if part.label]
     return labels[0] if labels else None
