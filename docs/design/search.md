@@ -49,7 +49,7 @@ class Chunk(BaseModel):
     title: str
     url: str | None          # for the user, see source-links.md
     parts: str | None        # "3-5": the spec open(ref, pages=...) accepts
-    label: str | None        # "Slides 3–5", "Grading"
+    label: str | None        # "Slides 3-5", "Grading"
     text: str
 ```
 
@@ -97,7 +97,7 @@ would be a `<context>` element inside `<hit>`.
 
 ```
 <results query="gradient descent step size" count="2">
-<hit rank="1" ref="file:4986898" course="41332" pages="3-5" label="Slides 3–5">
+<hit rank="1" ref="file:4986898" course="41332" pages="3-5" label="Slides 3-5">
 <title>Lecture 4: Optimization</title>
 <url>https://canvas…/courses/41332/files/4986898</url>
 <passage>

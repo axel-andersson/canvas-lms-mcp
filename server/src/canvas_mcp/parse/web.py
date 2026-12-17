@@ -14,6 +14,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 
 import trafilatura
 from bs4 import BeautifulSoup
+from lxml.html import HtmlElement
 
 from canvas_mcp.canvas.models import Kind, Ref
 from canvas_mcp.parse.documents import human_size
@@ -89,16 +90,22 @@ def _meta(res: WebResource, title: str) -> dict:
 
 def _parse_html(res: WebResource, ctx: ParseContext) -> Parsed:
     base = res.final_url
-    text = trafilatura.extract(
-        trafilatura.load_html(res.data),
-        url=base,
-        output_format="markdown",
-        include_links=True,
-        include_tables=True,
-        include_formatting=True,
-        favor_recall=True,
-    )
-    meta = trafilatura.extract_metadata(trafilatura.load_html(res.data), default_url=base)
+    tree = _html_tree(res.data)
+    text = None
+    meta = None
+
+    if tree is not None:
+        text = trafilatura.extract(
+            tree,
+            url=base,
+            output_format="markdown",
+            include_links=True,
+            include_tables=True,
+            include_formatting=True,
+            favor_recall=True,
+        )
+        meta = trafilatura.extract_metadata(tree, default_url=base)
+
     soup = BeautifulSoup(res.data, "html.parser")
     title = (meta.title if meta else None) or (soup.title.string if soup.title else None)
     title = " ".join((title or file_name(res.url)).split())
@@ -129,6 +136,17 @@ def _parse_html(res: WebResource, ctx: ParseContext) -> Parsed:
     ref = Ref(kind=Kind.WEB, id=res.url)
     meta = {**_meta(res, title), "html": True}
     return Parsed(ref=ref, title=title, text=text, metadata=meta, links=links)
+
+
+def _html_tree(data: bytes) -> HtmlElement | None:
+    """trafilatura's tree of the page. It returns None for an empty body, plain text or a
+    bare fragment (`<p>x</p>`) served as HTML; wrapping those in a document gives a tree.
+    None only if even that fails."""
+    tree = trafilatura.load_html(data)
+    if tree is not None:
+        return tree
+
+    return trafilatura.load_html(b"<html><body>" + data + b"</body></html>")
 
 
 def parse_web(res: WebResource, ctx: ParseContext) -> Parsed:

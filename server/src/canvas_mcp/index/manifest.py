@@ -1,52 +1,76 @@
-"""Index manifest: records what built the index, so a config change can't silently mix
-vectors from different embedders or chunkers. Written at index time, checked at load time."""
+"""What built the index, kept in search.db's meta table, so a config change can't silently
+mix chunks built different ways. Written by `canvas-mcp index`, checked before indexing and
+before searching. The fix for a mismatch is always `canvas-mcp index --rebuild`.
 
+base_url is recorded because course ids are unique only within one Canvas instance.
+Messages name settings, never paths: the searcher passes them on to the agent.
+"""
+
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
-from pathlib import Path
 
-from pydantic import BaseModel, Field
+from canvas_mcp.config import Settings
+from canvas_mcp.index.store.schema import SCHEMA_VERSION
 
-FILENAME = "manifest.json"
+REBUILD_HINT = "Run `canvas-mcp index --rebuild`."
 
 
 class IndexMismatchError(RuntimeError):
     pass
 
 
-class IndexManifest(BaseModel):
-    embedder_id: str
-    dim: int
+@dataclass(frozen=True)
+class Manifest:
+    schema_version: int
     chunker: str
-    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    chunk_tokens: int
+    browse_max_chars: int  # parts are numbered with browse's budget
+    base_url: str
 
-    def compatible_with(self, other: "IndexManifest") -> bool:
-        return (self.embedder_id, self.dim, self.chunker) == (
-            other.embedder_id,
-            other.dim,
-            other.chunker,
+    @classmethod
+    def for_settings(cls, settings: Settings) -> "Manifest":
+        return cls(
+            schema_version=SCHEMA_VERSION,
+            chunker=settings.chunker,
+            chunk_tokens=settings.chunk_tokens,
+            browse_max_chars=settings.browse_max_chars,
+            base_url=settings.base_url,
         )
 
-
-def read_manifest(data_dir: Path) -> IndexManifest | None:
-    path = data_dir / FILENAME
-    return IndexManifest.model_validate_json(path.read_text()) if path.exists() else None
+    def as_meta(self) -> dict[str, str]:
+        return {key: str(value) for key, value in asdict(self).items()}
 
 
-def write_manifest(data_dir: Path, manifest: IndexManifest) -> None:
-    data_dir.mkdir(parents=True, exist_ok=True)
-    (data_dir / FILENAME).write_text(manifest.model_dump_json(indent=2))
+def check_manifest(meta: Mapping[str, str], expected: Manifest) -> None:
+    """Raise IndexMismatchError if nothing has been indexed yet, or the index was built with
+    other settings than `expected`."""
+    if "schema_version" not in meta:
+        raise IndexMismatchError("The search index is empty. Run `canvas-mcp index`.")
 
+    differences = [
+        f"{key} {meta.get(key)!r} (config: {value!r})"
+        for key, value in expected.as_meta().items()
+        if meta.get(key) != value
+    ]
 
-def check_manifest(data_dir: Path, expected: IndexManifest) -> None:
-    """Raise if no index exists or it was built with different settings.
-    The fix is always the same: rebuild with `canvas-mcp index --rebuild`."""
-    found = read_manifest(data_dir)
-    if found is None:
-        raise IndexMismatchError(f"No index in {data_dir}. Run `canvas-mcp index` first.")
-    if not found.compatible_with(expected):
+    if differences:
         raise IndexMismatchError(
-            f"Index in {data_dir} was built with {found.embedder_id} (dim {found.dim}, "
-            f"chunker {found.chunker}), but config says {expected.embedder_id} "
-            f"(dim {expected.dim}, chunker {expected.chunker}). "
-            "Run `canvas-mcp index --rebuild`."
+            f"The search index was built with other settings: {'; '.join(differences)}. "
+            f"{REBUILD_HINT}"
         )
+
+
+def indexed_at_meta(course_id: str, when: datetime | None = None) -> dict[str, str]:
+    """The meta entry recording that `course_id` was indexed at `when` (default: now)."""
+    moment = when or datetime.now(UTC)
+    return {_indexed_at_key(course_id): moment.isoformat()}
+
+
+def indexed_at(meta: Mapping[str, str], course_id: str) -> datetime | None:
+    value = meta.get(_indexed_at_key(course_id))
+    return datetime.fromisoformat(value) if value else None
+
+
+def _indexed_at_key(course_id: str) -> str:
+    return f"indexed_at:{course_id}"

@@ -14,7 +14,7 @@ class Chunk(BaseModel):
     title: str
     url: str | None  # for the user, see docs/design/source-links.md
     parts: str | None  # "3-5": the spec open(ref, pages=...) accepts; None if one part
-    label: str | None  # "Slides 3–5", "Grading"
+    label: str | None  # "Slides 3-5", "Grading"
     text: str
 
 
