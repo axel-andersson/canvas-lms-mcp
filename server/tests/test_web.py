@@ -10,7 +10,7 @@ from canvas_mcp.canvas.models import Kind, Page, Ref
 from canvas_mcp.parse import ParseContext, for_agent
 from canvas_mcp.parse.web import parse_web
 from canvas_mcp.walk import walk
-from canvas_mcp.web import WebFetcher, deny_reason
+from canvas_mcp.web import WebFetcher, WebResource, deny_reason
 from fakes import FakeCourse
 
 CTX = ParseContext(base_url="https://canvas.test", course_id="1")  # FakeCourse id
@@ -145,3 +145,25 @@ def test_walk_without_fetcher_stays_in_canvas():
     )
     _, visits = walk(FakeCourse(pages=[home]), "https://canvas.test")
     assert all(v.ref is None or v.ref.kind is not Kind.WEB for v in visits)
+
+
+@pytest.mark.parametrize(
+    "data", [b"", b"   ", b"plain text, no tags", b"<p>A bare fragment about tokenisers.</p>"]
+)
+def test_html_without_a_document_does_not_crash(data: bytes) -> None:
+    url = "https://example.org/odd"
+    res = WebResource(url=url, final_url=url, content_type="text/html", data=data)
+
+    parsed = parse_web(res, ParseContext(base_url="https://canvas.test", course_id="1"))
+
+    assert parsed.ref == Ref(kind=Kind.WEB, id=url)
+
+
+def test_a_bare_fragment_keeps_its_text() -> None:
+    url = "https://example.org/fragment"
+    data = b"<p>A bare fragment about tokenisers, long enough to count as text.</p>"
+    res = WebResource(url=url, final_url=url, content_type="text/html", data=data)
+
+    parsed = parse_web(res, ParseContext(base_url="https://canvas.test", course_id="1"))
+
+    assert "tokenisers" in parsed.text
