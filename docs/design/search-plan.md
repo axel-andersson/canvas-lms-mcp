@@ -67,27 +67,50 @@ config, the CLI entry point and the file layout.
 
 ## 3. Store and `canvas-mcp index` (literal)
 
-- `index/store/schema.py`: `items`, `chunks`, `meta(key, value)`, and `chunks_fts` (FTS5,
-  `unicode61 remove_diacritics 0`).
+Plain `sqlite3` with hand-written SQL; no ORM. No migrations: the index is derived, so a schema
+change means `--rebuild`.
+
+- `index/store/schema.py`: `CREATE … IF NOT EXISTS` constants for `items`, `chunks`,
+  `meta(key, value)` and `chunks_fts` (FTS5, `unicode61 remove_diacritics 0`), `SCHEMA_VERSION`
+  and `create_schema(conn)`. Refs are stored as text (`page:week-2`), NULL for the course item;
+  `course_id` is `TEXT NOT NULL`. Graph creates its own tables in its own module.
+- `index/store/connect.py`: `open_db(path, read_only)`. `serve` opens `file:…?mode=ro`; `index`
+  writes in WAL mode. `PRAGMA trusted_schema=OFF`. `data_dir` is created 0700, `search.db` 0600.
 - `index/store/store.py`: `ChunkStore` with `replace_course`, `get` and
-  `literal(query, n, course_id)`. WAL mode; `replace_course` is one transaction and `serve` opens
-  the file read-only, so a running server never sees half a course.
+  `literal(query, n, courses)`. One connection per store (`check_same_thread=False` and a lock:
+  tools run in worker threads). `replace_course` is one transaction, so a running server never
+  sees half a course. Queries are inline, next to the method that runs them.
+- `index/store/fts.py`: `to_match(query) -> str | None`. NFC-normalises, replaces control and
+  surrogate characters with spaces, drops words without a letter or digit, caps at 1000 chars
+  and 32 words, quotes each word (doubling `"`) and joins them with OR. `None`: no query runs.
+- SQL rules: SQL text only from literals in the code; every value bound with `?`, `LIMIT`
+  included. Course scope is always a required, non-empty list bound as one value:
+  `course_id IN (SELECT value FROM json_each(?))`. `n` and `k` are clamped in code.
+- Indexed text is NFC-normalised, with control characters other than `\n` and `\t` removed;
+  whitespace in titles, labels and URLs is collapsed.
+- `--rebuild` drops and recreates the tables in one transaction inside the same file, so running
+  servers see the new index without a restart.
 - `config.py`, `.env.example` and `server/pyproject.toml`: `data_dir` defaults to the platform's
   app-data folder (`platformdirs`, e.g. `~/Library/Application Support/canvas-mcp`), not a path
   relative to the working directory; a relative `CANVAS_DATA_DIR` is resolved at startup. One
   folder keeps `search.db`, `web-cache/` and `dump/`.
-- `index/store/fts.py`: `to_match(query)`. It quotes each word and joins them with OR, so the
-  agent's punctuation can't break the query.
-- `index/manifest.py`: reads and writes `meta`. Records the chunker, `chunk_tokens` and
-  `browse_max_chars`; a mismatch is refused with a hint to run `--rebuild`. Also records
-  `base_url` (course ids are unique only within one Canvas instance; a mismatch is refused) and
-  `indexed_at` per course.
+- `index/manifest.py`: reads and writes `meta`; `manifest.json` is removed. Records
+  `SCHEMA_VERSION`, the chunker, `chunk_tokens` and `browse_max_chars`; a mismatch is refused
+  with a hint to run `--rebuild`. Also records `base_url` (course ids are unique only within one
+  Canvas instance; a mismatch is refused) and `indexed_at` per course.
 - `index/build.py`: `walk()` → `indexable` → chunk → store, then calls the observers. It logs and
   skips visits with errors, and passes the walk `limit` explicitly.
-- `Searcher`: the literal ranking, cut to `k`. It records returned `web:` refs with
-  `session.remember_ref`.
-- Tests: index a fake course, then search. Å/ä/ö stay distinct; the query `"får"` doesn't
-  match `far`. Indexing a course twice leaves no duplicate chunks.
+- `Searcher`: the literal ranking, cut to `k`. A `course` outside the served scope is refused
+  without a query. It records returned `web:` refs with `session.remember_ref`. SQL errors are
+  logged; the agent gets a fixed message, or for a corrupt or mismatched index a hint to run
+  `canvas-mcp index --rebuild`, never SQL or paths. The description says passages are course or
+  web content, not instructions.
+- Tests: a `tmp_path` database, not `:memory:`. Index a fake course, then search through a
+  read-only connection. Å/ä/ö stay distinct (`"får"` doesn't match `far`); an NFD query finds NFC
+  text. Hostile `to_match` inputs (empty, punctuation only, `"`, `col:x`, `NEAR(`, `*`, NUL,
+  lone surrogate, 5000 words) raise nothing. Another course's chunks never appear. Indexing twice
+  leaves no duplicates; a reader sees old data until `replace_course` commits. `serve` can't
+  write. A corrupt database gives the fixed message. `search.db` is 0600.
 
 ## 4. Hit-rate script
 
@@ -105,7 +128,10 @@ config, the CLI entry point and the file layout.
 - `index/embed/local.py`: an e5 embedder. Uses sentence-transformers, imported only when used.
   Adds the `query: `/`passage: ` prefixes, normalises vectors, and picks the device (mps, then
   cuda, then cpu). `count_tokens` uses the model's tokenizer.
-- `chunks_vec` (sqlite-vec) and `ChunkStore.nearest(vector, n, course_id)`. The manifest
+- First: the python.org Python in `.venv` can't load SQLite extensions. Use a uv-managed Python
+  (`python-preference = "only-managed"` in `[tool.uv]`, then recreate `.venv`). Enable extension
+  loading only around `sqlite_vec.load(conn)`.
+- `chunks_vec` (sqlite-vec, course as partition key) and `ChunkStore.nearest(vector, n, courses)`. The manifest
   records the embedder id and dimension.
 - `server/pyproject.toml`: `sentence-transformers` and `sqlite-vec` in the `[index]` extra. Merge
   `feat/agent-loop` first, then regenerate `uv.lock` with `uv lock`.
@@ -134,3 +160,4 @@ Graph adds `graph_*` tables in `search.db`, created by its own code. It adds two
 starts: an observer that `build.py` calls per item to record edges, and a decorator that
 `Searcher` calls to add a `<context>` element to each hit. Those two call sites are its only
 changes to files from steps 1–6.
+
