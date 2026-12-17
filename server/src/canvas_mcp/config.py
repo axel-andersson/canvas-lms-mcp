@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import Annotated
 
+from platformdirs import user_data_path
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
@@ -20,7 +21,10 @@ class Settings(BaseSettings):
     # Auth strategy, resolved by canvas.auth.make_auth(): "token" (personal access token) or "oauth" (not yet)
     auth: str = "token"
     token: str = ""
-    data_dir: Path = Path(".canvas-mcp")
+
+    # search.db, web-cache/ and dump/. Default: the platform's app-data folder, such as
+    # ~/Library/Application Support/canvas-mcp or ~/.local/share/canvas-mcp
+    data_dir: Path = user_data_path("canvas-mcp", appauthor=False)
 
     # Files larger than this are not downloaded; their items show metadata only
     max_file_mb: float = 20
@@ -47,6 +51,12 @@ class Settings(BaseSettings):
     web_enabled: bool = True
     # comma-separated; empty means the built-in list (web.policy.DEFAULT_DENIED)
     web_denied_domains: Annotated[list[str], NoDecode] = []
+
+    @field_validator("data_dir")
+    @classmethod
+    def _absolute(cls, value: Path) -> Path:
+        """A relative CANVAS_DATA_DIR is resolved once, against the directory at startup."""
+        return value.expanduser().resolve()
 
     @field_validator("web_denied_domains", mode="before")
     @classmethod
