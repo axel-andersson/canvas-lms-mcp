@@ -75,7 +75,7 @@ def _chunk(**fields) -> Chunk:
         "title": "Lecture 4",
         "url": "https://canvas.test/courses/41332/files/12",
         "parts": "3-5",
-        "label": "Slides 3–5",
+        "label": "Slides 3-5",
         "text": "## Gradient descent\n\n- Step size",
     }
     return Chunk(**base | fields)
@@ -91,7 +91,7 @@ def test_hit_format_is_fixed():
     ]
     assert render_hits('step "size"', hits) == (
         '<results query="step &quot;size&quot;" count="2">\n'
-        '<hit rank="1" ref="file:12" course="41332" pages="3-5" label="Slides 3–5">\n'
+        '<hit rank="1" ref="file:12" course="41332" pages="3-5" label="Slides 3-5">\n'
         "<title>Lecture 4</title>\n"
         "<url>https://canvas.test/courses/41332/files/12</url>\n"
         "<passage>\n## Gradient descent\n\n- Step size\n</passage>\n"

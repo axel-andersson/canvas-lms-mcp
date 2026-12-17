@@ -90,7 +90,7 @@ def test_modules_are_not_indexed_and_everything_else_is():
 
 def test_pdf_pages_merge_and_are_labelled():
     chunks = _chunks(pdf(6), 400)
-    assert [(c.parts, c.label) for c in chunks] == [("1-6", "Pages 1–6")]
+    assert [(c.parts, c.label) for c in chunks] == [("1-6", "Pages 1-6")]
     one = _chunks(pdf(6), 30)
     assert [(c.parts, c.label) for c in one][:2] == [("1", "Page 1"), ("2", "Page 2")]
 

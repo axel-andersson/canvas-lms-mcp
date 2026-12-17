@@ -4,7 +4,7 @@ Why: [search.md](../../../../../docs/design/search.md#tool-output).
 
 ```
 <results query="gradient descent step size" count="1">
-<hit rank="1" ref="file:12" course="41332" pages="3-5" label="Slides 3–5">
+<hit rank="1" ref="file:12" course="41332" pages="3-5" label="Slides 3-5">
 <title>Lecture 4</title>
 <url>https://canvas.example/courses/41332/files/12</url>
 <passage>

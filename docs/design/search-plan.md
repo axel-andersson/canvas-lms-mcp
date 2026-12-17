@@ -128,9 +128,8 @@ change means `--rebuild`.
 - `index/embed/local.py`: an e5 embedder. Uses sentence-transformers, imported only when used.
   Adds the `query: `/`passage: ` prefixes, normalises vectors, and picks the device (mps, then
   cuda, then cpu). `count_tokens` uses the model's tokenizer.
-- First: the python.org Python in `.venv` can't load SQLite extensions. Use a uv-managed Python
-  (`python-preference = "only-managed"` in `[tool.uv]`, then recreate `.venv`). Enable extension
-  loading only around `sqlite_vec.load(conn)`.
+- Enable extension loading only around `sqlite_vec.load(conn)`. The project uses a uv-managed
+  Python, since python.org builds can't load SQLite extensions.
 - `chunks_vec` (sqlite-vec, course as partition key) and `ChunkStore.nearest(vector, n, courses)`. The manifest
   records the embedder id and dimension.
 - `server/pyproject.toml`: `sentence-transformers` and `sqlite-vec` in the `[index]` extra. Merge
