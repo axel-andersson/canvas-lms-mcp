@@ -31,9 +31,7 @@ class PartChunker:
     def __init__(
         self, budget_chars: int, max_tokens: int, count_tokens: Callable[[str], int]
     ) -> None:
-        self._budget_chars = (
-            budget_chars  # browse's budget, so parts are numbered as open does
-        )
+        self._budget_chars = budget_chars  # browse's budget, so parts are numbered as open does
         self._max_tokens = max_tokens
         self._count_tokens = count_tokens
 
@@ -42,9 +40,7 @@ class PartChunker:
         groups = self._group(item.parts, self._room(item.header))
 
         if not groups:
-            groups = [
-                _Group(parts=[], body="")
-            ]  # an item without body still gets its header
+            groups = [_Group(parts=[], body="")]  # an item without body still gets its header
 
         ref = str(parsed.ref) if parsed.ref else COURSE_REF
         url = parsed.metadata.get("url")

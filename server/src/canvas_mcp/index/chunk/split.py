@@ -26,9 +26,7 @@ _SEPARATORS = (
 )
 
 
-def split_text(
-    text: str, max_tokens: int, count_tokens: Callable[[str], int]
-) -> list[str]:
+def split_text(text: str, max_tokens: int, count_tokens: Callable[[str], int]) -> list[str]:
     """Pieces of `text`, each within `max_tokens`, in order. Blank pieces are dropped."""
     pieces = _Splitter(max_tokens, count_tokens).split(text, _SEPARATORS)
     return [piece.strip() for piece in pieces if piece.strip()]
@@ -70,9 +68,7 @@ class _Splitter:
         middle = len(text) // 2
         return self.halve(text[:middle]) + self.halve(text[middle:])
 
-    def pack(
-        self, pieces: list[str], joiner: str, smaller: Sequence[_Separator]
-    ) -> list[str]:
+    def pack(self, pieces: list[str], joiner: str, smaller: Sequence[_Separator]) -> list[str]:
         """Join neighbouring pieces while they fit. A piece too large on its own is split with
         the smaller separators and kept apart from its neighbours."""
         chunks = []
