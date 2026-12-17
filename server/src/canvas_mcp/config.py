@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Annotated
 
 from platformdirs import user_data_path
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 COMPONENTS = ("browse", "literal", "semantic", "graph")
@@ -75,5 +75,5 @@ class Settings(BaseSettings):
     # embedder's 512 to leave room for the "passage: " prefix and special tokens.
     embed_model: str = "intfloat/multilingual-e5-small"
     chunk_tokens: int = 400
-    search_k: int = 5
-    search_n: int = 50
+    search_k: int = Field(5, ge=1, le=50)
+    search_n: int = Field(50, ge=1, le=200)

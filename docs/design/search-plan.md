@@ -85,7 +85,8 @@ change means `--rebuild`.
   and 32 words, quotes each word (doubling `"`) and joins them with OR. `None`: no query runs.
 - SQL rules: SQL text only from literals in the code; every value bound with `?`, `LIMIT`
   included. Course scope is always a required, non-empty list bound as one value:
-  `course_id IN (SELECT value FROM json_each(?))`. `n` and `k` are clamped in code.
+  `course_id IN (SELECT value FROM json_each(?))`. `search_n` and `search_k` are
+  range-checked in `config.py`; the store only keeps `LIMIT` at 1 or more.
 - Indexed text is NFC-normalised, with control characters other than `\n` and `\t` removed;
   whitespace in titles, labels and URLs is collapsed.
 - `--rebuild` drops and recreates the tables in one transaction inside the same file, so running

@@ -8,7 +8,7 @@ import pytest
 from canvas_mcp.canvas.models import Kind, Ref
 from canvas_mcp.index.chunk import PartChunker, estimate_tokens
 from canvas_mcp.index.models import Chunk
-from canvas_mcp.index.store.store import MAX_N, ChunkStore
+from canvas_mcp.index.store.store import ChunkStore
 from index_fakes import samples
 
 
@@ -140,13 +140,13 @@ def test_nothing_searchable_returns_no_hits(reader: ChunkStore) -> None:
     assert reader.literal('?! "" *', 10, ["7"]) == []
 
 
-def test_n_is_clamped(path: Path) -> None:
+@pytest.mark.parametrize("n", [0, -1])
+def test_n_below_one_returns_one_hit(path: Path, n: int) -> None:
     store = ChunkStore(path, read_only=False)
-    chunks = [_chunk("7", number, "common word") for number in range(MAX_N + 5)]
+    chunks = [_chunk("7", number, "common word") for number in range(3)]
     store.replace_course("7", chunks)
 
-    assert len(store.literal("common", 0, ["7"])) == 1
-    assert len(store.literal("common", 10_000, ["7"])) == MAX_N
+    assert len(store.literal("common", n, ["7"])) == 1
 
 
 def test_text_is_cleaned_before_it_is_stored(path: Path) -> None:

@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 from canvas_mcp.config import Settings
+from pydantic import ValidationError
 
 
 def _settings(**values: object) -> Settings:
@@ -22,3 +23,11 @@ def test_relative_data_dir_is_resolved_against_the_start_directory(
     monkeypatch.setenv("CANVAS_DATA_DIR", "data")
 
     assert _settings().data_dir == tmp_path.resolve() / "data"
+
+
+@pytest.mark.parametrize(
+    "setting", [{"search_k": 0}, {"search_k": 51}, {"search_n": 0}, {"search_n": 201}]
+)
+def test_search_sizes_out_of_range_are_refused(setting: dict[str, int]) -> None:
+    with pytest.raises(ValidationError):
+        _settings(**setting)

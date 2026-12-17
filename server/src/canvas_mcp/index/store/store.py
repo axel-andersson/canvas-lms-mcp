@@ -21,8 +21,6 @@ from canvas_mcp.index.store.connect import open_db
 from canvas_mcp.index.store.fts import to_match
 from canvas_mcp.index.store.schema import create_schema, drop_schema
 
-MAX_N = 200  # most chunks one ranking returns
-
 
 class ChunkStore:
     def __init__(self, path: Path, read_only: bool) -> None:
@@ -80,7 +78,7 @@ class ChunkStore:
         if match is None:
             return []
 
-        limit = min(max(n, 1), MAX_N)
+        limit = max(n, 1)  # LIMIT -1 would mean no limit in SQLite
 
         with self._lock:
             rows = self._conn.execute(
