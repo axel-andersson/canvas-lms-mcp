@@ -52,9 +52,10 @@ config, the CLI entry point and the file layout.
 
 ## 2. Indexed text and chunking
 
-- `index/text.py`: `indexable(parsed)` leaves out `module:` items. `index_text(parsed)` is
-  `for_embedding` with the ref and URL removed from the info line and "Files on this page"
-  dropped. Post-processed here, so `parse/` doesn't change.
+- `index/text.py`: `indexable(parsed)` leaves out `module:` items. `index_item(parsed, budget)`
+  is `for_embedding` with the ref and URL removed from the info line and "Files on this page"
+  dropped. Post-processed here, so `parse/` doesn't change. Parts are split from the raw text
+  first, as `open` does, so cleaning can't shift part numbers.
 - `index/chunk/parts.py`: `PartChunker` over `split_parts(text, browse_max_chars)`. It merges
   small parts and splits large ones, and sets `parts` and `label`.
 - `index/chunk/split.py`: splits one part over `chunk_tokens` at paragraph, then line, then
@@ -69,11 +70,18 @@ config, the CLI entry point and the file layout.
 - `index/store/schema.py`: `items`, `chunks`, `meta(key, value)`, and `chunks_fts` (FTS5,
   `unicode61 remove_diacritics 0`).
 - `index/store/store.py`: `ChunkStore` with `replace_course`, `get` and
-  `literal(query, n, course_id)`.
+  `literal(query, n, course_id)`. WAL mode; `replace_course` is one transaction and `serve` opens
+  the file read-only, so a running server never sees half a course.
+- `config.py`, `.env.example` and `server/pyproject.toml`: `data_dir` defaults to the platform's
+  app-data folder (`platformdirs`, e.g. `~/Library/Application Support/canvas-mcp`), not a path
+  relative to the working directory; a relative `CANVAS_DATA_DIR` is resolved at startup. One
+  folder keeps `search.db`, `web-cache/` and `dump/`.
 - `index/store/fts.py`: `to_match(query)`. It quotes each word and joins them with OR, so the
   agent's punctuation can't break the query.
 - `index/manifest.py`: reads and writes `meta`. Records the chunker, `chunk_tokens` and
-  `browse_max_chars`; a mismatch is refused with a hint to run `--rebuild`.
+  `browse_max_chars`; a mismatch is refused with a hint to run `--rebuild`. Also records
+  `base_url` (course ids are unique only within one Canvas instance; a mismatch is refused) and
+  `indexed_at` per course.
 - `index/build.py`: `walk()` → `indexable` → chunk → store, then calls the observers. It logs and
   skips visits with errors, and passes the walk `limit` explicitly.
 - `Searcher`: the literal ranking, cut to `k`. It records returned `web:` refs with
@@ -86,6 +94,9 @@ config, the CLI entry point and the file layout.
 - New files only: `experiments/src/canvas_eval/retrieval/hit_rate.py` and
   `experiments/configs/retrieval/`. It launches the server through `Components.launch()`, calls
   `search` directly, sets `k` with `CANVAS_SEARCH_K`, and reads refs from the `<hit …>` tags.
+  It passes an absolute `CANVAS_DATA_DIR` in the launch env.
+- Browse reads Canvas live while search reads the index, so re-index right before a batch and
+  report each course's `indexed_at`.
 - Output: hit rate@k per setup, with the misses listed for inspection.
 - After this PR: tune `chunk_tokens`, and decide whether dates stay in the indexed text.
 
