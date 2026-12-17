@@ -1,0 +1,2 @@
+{"id":"high-001","category":"high-level","question":"When is the final In-class test?","golden_answer":"Mon, Dec 14 10:00–11:45","source_refs":["assignment:12345"],"judge":"exact","generated_by":"human","verified":true,"notes":"Update source_refs"}
+{"id":"high-002","category":"contents","question":"Is the model from Programming Assignment 2 instruction-tuned?","golden_answer":"No. The model is not instruction-tuned.","source_refs":["assignment:12345"],"judge":"exact","generated_by":"human","verified":true,"notes":"Update source_refs"}
