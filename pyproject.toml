@@ -19,3 +19,8 @@ root_packages = ["canvas_mcp", "canvas_eval"]
 name = "Server knows nothing about experiments, and vice versa"
 type = "independence"
 modules = ["canvas_mcp", "canvas_eval"]
+
+[tool.uv]
+# python.org builds can't load SQLite extensions (sqlite-vec, step 5). The Nix shell overrides
+# this with UV_PYTHON_PREFERENCE=only-system.
+python-preference = "only-managed"
