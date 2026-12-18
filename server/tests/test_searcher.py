@@ -1,4 +1,5 @@
-"""The search tool end to end: a search.db in tmp_path, searched through the MCP server."""
+"""The search tool end to end: a search.db in tmp_path, searched through the MCP server. The
+embedder is always FakeEmbedder, with the model name in its id."""
 
 import asyncio
 import logging
@@ -12,13 +13,26 @@ from canvas_mcp.index.models import Chunk
 from canvas_mcp.index.store import db_path
 from canvas_mcp.index.store.store import ChunkStore
 from canvas_mcp.tools import register_tools
+from canvas_mcp.tools.search import searcher
 from canvas_mcp.tools.search.searcher import CORRUPT_INDEX, NO_INDEX
 from fakes import FakeCourse
+from index_fakes import FakeEmbedder, vectors
 from mcp.server.mcpserver import MCPServer
 from test_web import Site, make_fetcher
 
 COURSE = "1"
 BOOK_PDF = "web:https://book.test/slp/1.pdf"  # served by test_web.Site
+
+
+def _fake_embedder(name: str, model: str) -> FakeEmbedder:
+    embedder = FakeEmbedder()
+    embedder.id = f"fake:{model}"
+    return embedder
+
+
+@pytest.fixture(autouse=True)
+def fake_embedder(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(searcher, "make_embedder", _fake_embedder)
 
 
 def _settings(tmp_path: Path, **values: object) -> Settings:
@@ -44,11 +58,13 @@ def _chunk(ref: str, text: str, course: str = COURSE) -> Chunk:
     )
 
 
-def _index(settings: Settings, chunks: list[Chunk], manifest: Manifest | None = None) -> None:
-    store = ChunkStore(db_path(settings.data_dir), read_only=False)
+def _index(settings: Settings, chunks: list[Chunk]) -> None:
+    store = ChunkStore.writer(db_path(settings.data_dir), FakeEmbedder.dim)
     for course in {chunk.course_id for chunk in chunks}:
-        store.replace_course(course, [chunk for chunk in chunks if chunk.course_id == course])
-    store.write_meta((manifest or Manifest.for_settings(settings)).as_meta())
+        course_chunks = [chunk for chunk in chunks if chunk.course_id == course]
+        store.replace_course(course, course_chunks, vectors(course_chunks))
+    embedder = _fake_embedder(settings.embedder, settings.embed_model)
+    store.write_meta(Manifest.for_settings(settings, embedder.id, embedder.dim).as_meta())
     store.close()
 
 
@@ -149,9 +165,18 @@ def test_mismatched_manifest_gives_the_rebuild_hint(settings: Settings) -> None:
     assert str(settings.data_dir) not in out
 
 
+def test_another_embedding_model_is_refused_for_literal_search_too(settings: Settings) -> None:
+    other = _settings(settings.data_dir, embed_model="intfloat/multilingual-e5-base")
+
+    out = _call(_server(other), "search", query="lab")
+
+    assert out.startswith("Search is not available.")
+    assert "embedder" in out
+
+
 def test_empty_index_says_to_index(tmp_path: Path) -> None:
     settings = _settings(tmp_path)
-    ChunkStore(db_path(tmp_path), read_only=False).close()  # tables, but no manifest
+    ChunkStore.writer(db_path(tmp_path), FakeEmbedder.dim).close()  # tables, but no manifest
 
     assert "canvas-mcp index" in _call(_server(settings), "search", query="lab")
 
@@ -163,3 +188,57 @@ def test_web_hit_can_then_be_opened(settings: Settings) -> None:
     assert f'ref="{BOOK_PDF}"' in _call(mcp, "search", query="chapter")
 
     assert "Chapter one" in _call(mcp, "open", ref=BOOK_PDF)
+
+
+def _semantic(settings: Settings, **values: object) -> Settings:
+    return settings.model_copy(update={"literal": False, "semantic": True} | values)
+
+
+def test_semantic_search_ranks_by_vectors(settings: Settings, monkeypatch) -> None:
+    monkeypatch.setattr(ChunkStore, "literal", lambda *args: pytest.fail("literal ran"))
+
+    out = _call(_server(_semantic(settings)), "search", query="tokeniser lab Friday")
+
+    assert out.startswith('<results query="tokeniser lab Friday" count="2">')
+    assert out.index('ref="page:lab"') < out.index('ref="page:notes"')
+    assert 'course="2"' not in out  # another course's vectors never appear
+
+
+def test_semantic_search_answers_any_query(settings: Settings) -> None:
+    out = _call(_server(_semantic(settings)), "search", query="!!!")
+
+    assert 'count="2"' in out  # nearest vectors exist for any query, unlike BM25
+
+
+def test_literal_search_never_loads_the_model(settings: Settings, monkeypatch) -> None:
+    monkeypatch.setattr(FakeEmbedder, "embed_query", lambda *args: pytest.fail("embedded"))
+    literal = settings.model_copy(update={"literal": True, "semantic": False})
+
+    assert 'ref="page:lab"' in _call(_server(literal), "search", query="tokeniser lab")
+
+
+def test_both_use_literal_until_fusion(settings: Settings, monkeypatch) -> None:
+    monkeypatch.setattr(ChunkStore, "nearest", lambda *args: pytest.fail("nearest ran"))
+
+    assert 'ref="page:lab"' in _call(_server(settings), "search", query="tokeniser lab")
+
+
+def test_semantic_search_refuses_another_dimension(settings: Settings, monkeypatch) -> None:
+    monkeypatch.setattr(FakeEmbedder, "dim", 8)
+
+    out = _call(_server(_semantic(settings)), "search", query="lab")
+
+    assert out.startswith("Search is not available.")
+    assert "dim" in out
+    assert REBUILD_HINT in out
+
+
+def test_semantic_search_on_an_empty_index_never_loads_the_model(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(FakeEmbedder, "embed_query", lambda *args: pytest.fail("embedded"))
+    ChunkStore.writer(db_path(tmp_path), FakeEmbedder.dim).close()
+
+    out = _call(_server(_semantic(_settings(tmp_path))), "search", query="lab")
+
+    assert "canvas-mcp index" in out

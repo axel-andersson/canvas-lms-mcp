@@ -1,5 +1,5 @@
-"""`canvas-mcp index`: walk one course, chunk what is indexable, and replace the course in
-search.db (docs/design/search.md, `canvas-mcp index`).
+"""`canvas-mcp index`: walk one course, chunk what is indexable, embed the chunks, and replace
+the course in search.db (docs/design/search.md, `canvas-mcp index`).
 
 The manifest is checked before the walk, which takes minutes, so a mismatch is refused at
 once. The course is replaced in one transaction after the walk, so running servers keep
@@ -14,10 +14,12 @@ from canvas_mcp.canvas import CourseAPI, make_course_api
 from canvas_mcp.canvas.models import Kind
 from canvas_mcp.config import Settings
 from canvas_mcp.content import MB
-from canvas_mcp.index.chunk import Chunker, estimate_tokens, make_chunker
+from canvas_mcp.index.chunk import Chunker, make_chunker
+from canvas_mcp.index.embed import Embedder, make_embedder
 from canvas_mcp.index.manifest import Manifest, check_manifest, indexed_at_meta
 from canvas_mcp.index.models import Chunk
 from canvas_mcp.index.store import db_path
+from canvas_mcp.index.store.clean import clean_text
 from canvas_mcp.index.store.store import ChunkStore
 from canvas_mcp.index.text import indexable
 from canvas_mcp.parse import Parsed
@@ -41,8 +43,9 @@ class BuildReport:
 def index_course(settings: Settings, rebuild: bool, limit: int, follow_web: bool) -> BuildReport:
     """Index `settings.course_id` into search.db. Raises IndexMismatchError when the index
     was built with other settings and `rebuild` is off."""
-    manifest = Manifest.for_settings(settings)
-    store = ChunkStore(db_path(settings.data_dir), read_only=False)
+    embedder = make_embedder(settings.embedder, settings.embed_model)
+    manifest = Manifest.for_settings(settings, embedder.id, embedder.dim)
+    store = ChunkStore.writer(db_path(settings.data_dir), embedder.dim)
 
     try:
         if rebuild:
@@ -56,7 +59,8 @@ def index_course(settings: Settings, rebuild: bool, limit: int, follow_web: bool
             make_course_api(settings),
             settings.course_id,
             store,
-            make_chunker(settings, estimate_tokens),
+            make_chunker(settings, embedder.count_tokens),
+            embedder,
             base_url=settings.base_url,
             limit=limit,
             max_file_bytes=int(settings.max_file_mb * MB),
@@ -75,6 +79,7 @@ def build_course(
     course_id: str,
     store: ChunkStore,
     chunker: Chunker,
+    embedder: Embedder,
     *,
     base_url: str,
     limit: int,
@@ -82,7 +87,8 @@ def build_course(
     web: WebFetcher | None,
     observers: Sequence[Observer] = (),
 ) -> BuildReport:
-    """Walk the course, chunk every indexable item and replace the course in `store`.
+    """Walk the course, chunk every indexable item, embed the chunks and replace the course
+    in `store`.
     Visits that failed are logged and skipped, as in the dump. Logs one line per visit at
     INFO, so the command can show its progress."""
     _, visits = walk(course, base_url, limit=limit, max_file_bytes=max_file_bytes, web=web)
@@ -116,8 +122,12 @@ def build_course(
         chunks.extend(item_chunks)
         report.items += 1
 
+    log.info("embedding %s …", _count(len(chunks), "chunk"))
+    # The text as the store will keep it, so the vector matches what search returns.
+    vectors = embedder.embed_documents([clean_text(chunk.text) for chunk in chunks])
+
     log.info("writing %s …", _count(len(chunks), "chunk"))
-    store.replace_course(course_id, chunks)
+    store.replace_course(course_id, chunks, vectors)
     report.chunks = len(chunks)
     return report
 

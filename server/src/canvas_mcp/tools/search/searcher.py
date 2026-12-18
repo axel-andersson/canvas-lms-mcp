@@ -1,10 +1,13 @@
-"""Answers a search query from the index. Rankings arrive in later steps of
-docs/design/search-plan.md: literal (3), semantic (5), both fused (6).
+"""Answers a search query from the index: literal (BM25) or semantic (nearest vectors), as the
+server's switches say. With both on, literal is used until fusion arrives (search-plan.md,
+step 6).
 
 The store is opened read-only on the first search that finds search.db, and kept: an index
 built after startup starts working, and `--rebuild` swaps the tables inside the same file.
-The manifest is checked on every search, so a rebuild with other settings is caught. After a
-database error the store is dropped and reopened on the next search.
+The manifest is checked on every search, so a rebuild with other settings is caught. The
+embedding model loads at the first semantic search; only then is the vector dimension
+checked, so a literal-only server never loads it. After a database error the store is
+dropped and reopened on the next search.
 
 The agent never sees SQL or paths: errors are logged, and the agent gets a fixed message.
 """
@@ -12,9 +15,12 @@ The agent never sees SQL or paths: errors are logged, and the agent gets a fixed
 import logging
 import sqlite3
 import threading
+from dataclasses import replace
 
 from canvas_mcp.config import Settings
+from canvas_mcp.index.embed import make_embedder
 from canvas_mcp.index.manifest import REBUILD_HINT, IndexMismatchError, Manifest, check_manifest
+from canvas_mcp.index.models import Hit
 from canvas_mcp.index.store import db_path
 from canvas_mcp.index.store.store import ChunkStore
 from canvas_mcp.tools.search.hits import render_hits
@@ -37,6 +43,8 @@ class Searcher:
     def __init__(self, settings: Settings, session: Session) -> None:
         self.settings = settings
         self.session = session
+        self._embedder = make_embedder(settings.embedder, settings.embed_model)  # loads lazily
+        self._embed_lock = threading.Lock()  # one model load, one query on the device at once
         self._store: ChunkStore | None = None
         self._store_lock = threading.Lock()  # tools run in worker threads
 
@@ -53,7 +61,7 @@ class Searcher:
             return NO_INDEX
 
         try:
-            return self._literal(query, [course] if course else courses)
+            hits = self._hits(query, [course] if course else courses)
         except IndexMismatchError as error:
             return f"Search is not available. {error}"
         except sqlite3.Error as error:
@@ -61,22 +69,37 @@ class Searcher:
             self._drop_store()
             return CORRUPT_INDEX if _is_corrupt(error) else SEARCH_FAILED
 
-    def _literal(self, query: str, courses: list[str]) -> str:
-        store = self._open_store()
-        check_manifest(store.read_meta(), Manifest.for_settings(self.settings))
-
-        hits = store.literal(query, self.settings.search_n, courses)[: self.settings.search_k]
-
         for hit in hits:
             if hit.chunk.ref:
                 self.session.remember_ref(hit.chunk.ref)  # the walk reached it through the course
 
         return render_hits(query, hits)
 
+    def _hits(self, query: str, courses: list[str]) -> list[Hit]:
+        """The best `search_k` hits, after checking the manifest."""
+        store = self._open_store()
+        meta = store.read_meta()
+        manifest = Manifest.for_settings(self.settings, self._embedder.id)
+        check_manifest(meta, manifest)  # before the model loads: an empty index says so at once
+        n = self.settings.search_n
+
+        if self.settings.semantic and not self.settings.literal:
+            with self._embed_lock:
+                dim = self._embedder.dim
+                vector = self._embedder.embed_query(query)
+
+            check_manifest(meta, replace(manifest, dim=dim))
+            hits = store.nearest(vector, n, courses)
+
+        else:
+            hits = store.literal(query, n, courses)
+
+        return hits[: self.settings.search_k]
+
     def _open_store(self) -> ChunkStore:
         with self._store_lock:
             if self._store is None:
-                self._store = ChunkStore(db_path(self.settings.data_dir), read_only=True)
+                self._store = ChunkStore.reader(db_path(self.settings.data_dir))
             return self._store
 
     def _drop_store(self) -> None:

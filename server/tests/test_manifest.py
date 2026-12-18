@@ -14,17 +14,18 @@ from canvas_mcp.index.manifest import (
     indexed_at_meta,
 )
 from canvas_mcp.index.store.store import ChunkStore
+from index_fakes import FakeEmbedder
 
 
 @pytest.fixture
 def manifest() -> Manifest:
     settings = Settings(_env_file=None, base_url="https://canvas.test", course_id="7")
-    return Manifest.for_settings(settings)
+    return Manifest.for_settings(settings, "fake:words", 16)
 
 
 @pytest.fixture
 def store(tmp_path: Path) -> ChunkStore:
-    return ChunkStore(tmp_path / "search.db", read_only=False)
+    return ChunkStore.writer(tmp_path / "search.db", FakeEmbedder.dim)
 
 
 def test_an_empty_index_is_refused(store: ChunkStore, manifest: Manifest) -> None:
@@ -46,6 +47,8 @@ def test_the_same_settings_pass(store: ChunkStore, manifest: Manifest) -> None:
         {"chunk_tokens": 300},
         {"browse_max_chars": 5000},
         {"base_url": "https://other.canvas"},
+        {"embedder": "local:other-model"},
+        {"dim": 8},
     ],
 )
 def test_other_settings_are_refused_with_the_rebuild_hint(
@@ -58,6 +61,16 @@ def test_other_settings_are_refused_with_the_rebuild_hint(
 
     assert next(iter(change)) in str(error.value)
     assert "/" not in str(error.value).replace("https://", "")  # no paths
+
+
+def test_an_unknown_dimension_is_not_checked(store: ChunkStore, manifest: Manifest) -> None:
+    store.write_meta(manifest.as_meta())
+
+    check_manifest(store.read_meta(), replace(manifest, dim=None))
+
+
+def test_an_unknown_dimension_is_not_written(manifest: Manifest) -> None:
+    assert "dim" not in replace(manifest, dim=None).as_meta()
 
 
 def test_indexed_at_is_kept_per_course(store: ChunkStore) -> None:
