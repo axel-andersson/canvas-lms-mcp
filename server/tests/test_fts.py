@@ -5,7 +5,7 @@ import unicodedata
 from pathlib import Path
 
 import pytest
-from canvas_mcp.index.store.connect import open_db
+from canvas_mcp.index.store.connect import load_vec, open_db
 from canvas_mcp.index.store.fts import MAX_WORDS, to_match
 from canvas_mcp.index.store.schema import create_schema
 
@@ -36,7 +36,8 @@ HOSTILE = [
 @pytest.fixture
 def fts(tmp_path: Path) -> sqlite3.Connection:
     conn = open_db(tmp_path / "search.db", read_only=False)
-    create_schema(conn)
+    load_vec(conn)
+    create_schema(conn, 4)
     texts = [
         "Vi får inte far",
         "far och mor",

@@ -1,13 +1,15 @@
-"""ChunkStore: the chunks of every indexed course in search.db, and literal (BM25) search.
+"""ChunkStore: the chunks of every indexed course in search.db, with their vectors, and
+literal (BM25) and nearest-vector search.
 
 SQL rules (search-plan.md, step 3): SQL text comes only from the literals below, every value
 is bound with `?`, and course scope is always a non-empty list bound as one JSON value.
-`serve` opens the store read-only; `canvas-mcp index` opens it for writing.
+`serve` opens the store with `reader`; `canvas-mcp index` with `writer`.
 """
 
 import hashlib
 import json
 import sqlite3
+import struct
 import threading
 from collections import defaultdict
 from collections.abc import Generator, Mapping, Sequence
@@ -17,19 +19,36 @@ from pathlib import Path
 from canvas_mcp.canvas.models import Ref
 from canvas_mcp.index.models import Chunk, Hit
 from canvas_mcp.index.store.clean import clean_line, clean_text
-from canvas_mcp.index.store.connect import open_db
+from canvas_mcp.index.store.connect import load_vec, open_db
 from canvas_mcp.index.store.fts import to_match
 from canvas_mcp.index.store.schema import create_schema, drop_schema
 
+Vector = Sequence[float]
+
 
 class ChunkStore:
-    def __init__(self, path: Path, read_only: bool) -> None:
-        self._conn = open_db(path, read_only)
+    """Open one with `reader` or `writer`."""
+
+    def __init__(self, conn: sqlite3.Connection, dim: int | None) -> None:
+        self._conn = conn
         self._conn.row_factory = sqlite3.Row  # columns are read by name
         self._lock = threading.Lock()  # tools run in worker threads; one connection
+        self._dim = dim  # the writer's vector dimension; None for a reader
+        self._vec_loaded = False
 
-        if not read_only:
-            create_schema(self._conn)
+    @classmethod
+    def reader(cls, path: Path) -> "ChunkStore":
+        """Read-only. sqlite-vec is loaded at the first `nearest`, so literal search works
+        without it."""
+        return cls(open_db(path, read_only=True), dim=None)
+
+    @classmethod
+    def writer(cls, path: Path, dim: int) -> "ChunkStore":
+        """Creates the tables, with `dim`-dimensional vectors, if they don't exist."""
+        store = cls(open_db(path, read_only=False), dim)
+        store._load_vec()
+        create_schema(store._conn, dim)
+        return store
 
     def close(self) -> None:
         with self._lock:
@@ -38,13 +57,21 @@ class ChunkStore:
     def recreate(self) -> None:
         """Drop and recreate every table in one transaction, for `--rebuild`. Running
         servers keep reading the same file and see the empty index once this commits."""
+        dim = self._writer_dim()
+
         with self._lock, _transaction(self._conn):
             drop_schema(self._conn)
-            create_schema(self._conn)
+            create_schema(self._conn, dim)
 
-    def replace_course(self, course_id: str, chunks: Sequence[Chunk]) -> None:
-        """Replace all of a course's items and chunks in one transaction, so a reader sees
-        either the old course or the new one, never half of it."""
+    def replace_course(
+        self, course_id: str, chunks: Sequence[Chunk], vectors: Sequence[Vector]
+    ) -> None:
+        """Replace all of a course's items, chunks and vectors in one transaction, so a
+        reader sees either the old course or the new one, never half of it. `vectors[i]` is
+        the embedding of `chunks[i]`."""
+        if len(vectors) != len(chunks):
+            raise ValueError(f"{len(vectors)} vectors for {len(chunks)} chunks")
+
         other_courses = {chunk.course_id for chunk in chunks} - {course_id}
         if other_courses:
             raise ValueError(
@@ -56,7 +83,7 @@ class ChunkStore:
         with self._lock, _transaction(self._conn):
             self._delete_course(course_id)
             self._insert_items(course_id, cleaned)
-            self._insert_chunks(cleaned)
+            self._insert_chunks(cleaned, vectors)
 
     def read_meta(self) -> dict[str, str]:
         """The meta table as a dict: what built the index, and when each course was indexed
@@ -115,10 +142,55 @@ class ChunkStore:
         # bm25() is lower for better matches; a Hit's score is higher for better ones.
         return [Hit(chunk=_chunk(row), score=-row["bm25"]) for row in rows]
 
+    def nearest(self, vector: Vector, n: int, courses: Sequence[str]) -> list[Hit]:
+        """The `n` chunks whose vectors are closest to `vector`, from `courses` only. A Hit's
+        score is the cosine similarity."""
+        if not courses:
+            raise ValueError("courses must not be empty")
+
+        limit = max(n, 1)  # vec0 refuses k = 0
+
+        with self._lock:
+            self._load_vec()
+            rows = self._conn.execute(
+                """
+                WITH knn AS (
+                    SELECT rowid, distance
+                    FROM chunks_vec
+                    WHERE embedding MATCH ?
+                      AND k = ?
+                      AND course_id IN (SELECT value FROM json_each(?))
+                )
+                SELECT c.chunk_id, c.course_id, c.ref, c.title, c.url, c.parts, c.label,
+                       c.text, knn.distance
+                FROM knn
+                JOIN chunks AS c ON c.id = knn.rowid
+                ORDER BY knn.distance
+                """,
+                (_blob(vector), limit, json.dumps(list(courses))),
+            ).fetchall()
+
+        return [Hit(chunk=_chunk(row), score=1 - row["distance"]) for row in rows]
+
+    def _load_vec(self) -> None:
+        """Load sqlite-vec once per connection. Callers other than `writer` hold the lock."""
+        if not self._vec_loaded:
+            load_vec(self._conn)
+            self._vec_loaded = True
+
+    def _writer_dim(self) -> int:
+        if self._dim is None:
+            raise sqlite3.OperationalError("The search index is open read-only")
+        return self._dim
+
     def _delete_course(self, course_id: str) -> None:
-        # chunks_fts first: it finds its rows through the ids in chunks.
+        # chunks_fts and chunks_vec first: they find their rows through the ids in chunks.
         self._conn.execute(
             "DELETE FROM chunks_fts WHERE rowid IN (SELECT id FROM chunks WHERE course_id = ?)",
+            (course_id,),
+        )
+        self._conn.execute(
+            "DELETE FROM chunks_vec WHERE rowid IN (SELECT id FROM chunks WHERE course_id = ?)",
             (course_id,),
         )
         self._conn.execute("DELETE FROM chunks WHERE course_id = ?", (course_id,))
@@ -136,10 +208,10 @@ class ChunkStore:
             "INSERT INTO items (course_id, ref, content_hash) VALUES (?, ?, ?)", rows
         )
 
-    def _insert_chunks(self, chunks: Sequence[Chunk]) -> None:
-        """Each chunk goes into chunks, and its text into chunks_fts under the same id, which
-        is how `literal` joins the two."""
-        for chunk in chunks:
+    def _insert_chunks(self, chunks: Sequence[Chunk], vectors: Sequence[Vector]) -> None:
+        """Each chunk goes into chunks, its text into chunks_fts and its vector into
+        chunks_vec, all under the same id, which is how searches join them."""
+        for chunk, vector in zip(chunks, vectors, strict=True):
             cursor = self._conn.execute(
                 "INSERT INTO chunks (chunk_id, course_id, ref, title, url, parts, label, text)"
                 " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -158,6 +230,10 @@ class ChunkStore:
             chunk_row_id = cursor.lastrowid
             self._conn.execute(
                 "INSERT INTO chunks_fts (rowid, text) VALUES (?, ?)", (chunk_row_id, chunk.text)
+            )
+            self._conn.execute(
+                "INSERT INTO chunks_vec (rowid, course_id, embedding) VALUES (?, ?, ?)",
+                (chunk_row_id, chunk.course_id, _blob(vector)),
             )
 
 
@@ -204,6 +280,11 @@ def _chunk(row: sqlite3.Row) -> Chunk:
 def _stored_ref(ref: Ref | None) -> str | None:
     """A ref as stored: `page:week-2`, or NULL for the course item. `_chunk` parses it back."""
     return str(ref) if ref else None
+
+
+def _blob(vector: Vector) -> bytes:
+    """A vector as sqlite-vec stores it: packed float32."""
+    return struct.pack(f"{len(vector)}f", *vector)
 
 
 def _hash(texts: list[str]) -> str:

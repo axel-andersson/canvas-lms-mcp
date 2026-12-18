@@ -14,6 +14,7 @@ from canvas_mcp.index.store.store import ChunkStore
 from canvas_mcp.tools import register_tools
 from canvas_mcp.tools.search.searcher import CORRUPT_INDEX, NO_INDEX
 from fakes import FakeCourse
+from index_fakes import FakeEmbedder, vectors
 from mcp.server.mcpserver import MCPServer
 from test_web import Site, make_fetcher
 
@@ -45,9 +46,10 @@ def _chunk(ref: str, text: str, course: str = COURSE) -> Chunk:
 
 
 def _index(settings: Settings, chunks: list[Chunk], manifest: Manifest | None = None) -> None:
-    store = ChunkStore(db_path(settings.data_dir), read_only=False)
+    store = ChunkStore.writer(db_path(settings.data_dir), FakeEmbedder.dim)
     for course in {chunk.course_id for chunk in chunks}:
-        store.replace_course(course, [chunk for chunk in chunks if chunk.course_id == course])
+        course_chunks = [chunk for chunk in chunks if chunk.course_id == course]
+        store.replace_course(course, course_chunks, vectors(course_chunks))
     store.write_meta((manifest or Manifest.for_settings(settings)).as_meta())
     store.close()
 
@@ -151,7 +153,7 @@ def test_mismatched_manifest_gives_the_rebuild_hint(settings: Settings) -> None:
 
 def test_empty_index_says_to_index(tmp_path: Path) -> None:
     settings = _settings(tmp_path)
-    ChunkStore(db_path(tmp_path), read_only=False).close()  # tables, but no manifest
+    ChunkStore.writer(db_path(tmp_path), FakeEmbedder.dim).close()  # tables, but no manifest
 
     assert "canvas-mcp index" in _call(_server(settings), "search", query="lab")
 

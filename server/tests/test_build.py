@@ -14,6 +14,7 @@ from canvas_mcp.index.store import db_path
 from canvas_mcp.index.store.store import ChunkStore
 from canvas_mcp.parse import Parsed
 from fakes import FakeCourse
+from index_fakes import FakeEmbedder
 
 COURSE = "1"  # FakeCourse's id
 
@@ -52,16 +53,17 @@ def _settings(tmp_path: Path, **values: object) -> Settings:
 @pytest.fixture
 def fake_canvas(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(build, "make_course_api", lambda settings: _course())
+    monkeypatch.setattr(build, "make_embedder", lambda name, model: FakeEmbedder())
 
 
 def _search(settings: Settings, query: str) -> list[str]:
-    store = ChunkStore(db_path(settings.data_dir), read_only=True)
+    store = ChunkStore.reader(db_path(settings.data_dir))
     return [str(hit.chunk.ref) for hit in store.literal(query, 10, [COURSE])]
 
 
 def test_build_indexes_items_and_skips_modules_and_failures(tmp_path: Path) -> None:
     settings = _settings(tmp_path)
-    store = ChunkStore(db_path(tmp_path), read_only=False)
+    store = ChunkStore.writer(db_path(tmp_path), FakeEmbedder.dim)
     seen: list[Parsed] = []
 
     report = build_course(
@@ -69,6 +71,7 @@ def test_build_indexes_items_and_skips_modules_and_failures(tmp_path: Path) -> N
         COURSE,
         store,
         make_chunker(settings, estimate_tokens),
+        FakeEmbedder(),
         base_url=settings.base_url,
         limit=100,
         max_file_bytes=1000,
@@ -86,13 +89,14 @@ def test_build_indexes_items_and_skips_modules_and_failures(tmp_path: Path) -> N
 
 def test_the_walk_limit_is_passed_on(tmp_path: Path) -> None:
     settings = _settings(tmp_path)
-    store = ChunkStore(db_path(tmp_path), read_only=False)
+    store = ChunkStore.writer(db_path(tmp_path), FakeEmbedder.dim)
 
     report = build_course(
         _course(),
         COURSE,
         store,
         make_chunker(settings, estimate_tokens),
+        FakeEmbedder(),
         base_url=settings.base_url,
         limit=1,
         max_file_bytes=1000,
@@ -106,7 +110,7 @@ def test_index_course_records_the_manifest(tmp_path: Path, fake_canvas: None) ->
     settings = _settings(tmp_path)
     index_course(settings, rebuild=False, limit=100, follow_web=False)
 
-    meta = ChunkStore(db_path(tmp_path), read_only=True).read_meta()
+    meta = ChunkStore.reader(db_path(tmp_path)).read_meta()
     assert meta["chunk_tokens"] == str(settings.chunk_tokens)
     assert indexed_at(meta, COURSE) is not None
     assert _search(settings, "tokeniser") == ["page:lab"]
@@ -128,7 +132,7 @@ def test_rebuild_discards_other_courses(tmp_path: Path, fake_canvas: None) -> No
     index_course(settings.model_copy(update={"course_id": "2"}), False, 100, False)
     index_course(settings, rebuild=True, limit=100, follow_web=False)
 
-    store = ChunkStore(db_path(tmp_path), read_only=True)
+    store = ChunkStore.reader(db_path(tmp_path))
     assert store.literal("tokeniser", 10, ["2"]) == []
     assert indexed_at(store.read_meta(), "2") is None
 

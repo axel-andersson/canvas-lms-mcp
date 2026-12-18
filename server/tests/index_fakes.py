@@ -1,10 +1,15 @@
 """Parsed items for index tests, built with the real parsers: a page, an assignment, a PDF,
-a web page and the course item."""
+a web page and the course item. Also a fake embedder."""
 
+import math
+import re
+import zlib
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 import pymupdf
 from canvas_mcp.canvas.models import Assignment, Course, File, Kind, Page, Ref, RubricCriterion
+from canvas_mcp.index.models import Chunk
 from canvas_mcp.parse import ParseContext, Parsed, parse
 from canvas_mcp.parse.files import parse_file
 from canvas_mcp.parse.web import parse_web
@@ -102,3 +107,35 @@ def samples() -> dict[str, Parsed]:
         "web": web_page(),
         "course": course(),
     }
+
+
+class FakeEmbedder:
+    """Bag of words hashed into `dim` buckets and normalised, so texts sharing words are
+    close. Deterministic, and needs no model."""
+
+    id = "fake:words"
+    dim = 16
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [self._embed(text) for text in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._embed(text)
+
+    def count_tokens(self, text: str) -> int:
+        return len(text.split())
+
+    def _embed(self, text: str) -> list[float]:
+        vector = [0.0] * self.dim
+        for word in re.findall(r"\w+", text.lower()):
+            vector[zlib.crc32(word.encode()) % self.dim] += 1.0
+
+        norm = math.sqrt(sum(value * value for value in vector))
+        if norm == 0:
+            return [1.0] + [0.0] * (self.dim - 1)  # no words: any unit vector
+        return [value / norm for value in vector]
+
+
+def vectors(chunks: Sequence[Chunk]) -> list[list[float]]:
+    """FakeEmbedder vectors for chunks, in order."""
+    return FakeEmbedder().embed_documents([chunk.text for chunk in chunks])

@@ -76,7 +76,7 @@ class Searcher:
     def _open_store(self) -> ChunkStore:
         with self._store_lock:
             if self._store is None:
-                self._store = ChunkStore(db_path(self.settings.data_dir), read_only=True)
+                self._store = ChunkStore.reader(db_path(self.settings.data_dir))
             return self._store
 
     def _drop_store(self) -> None:

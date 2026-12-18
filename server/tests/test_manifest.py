@@ -14,6 +14,7 @@ from canvas_mcp.index.manifest import (
     indexed_at_meta,
 )
 from canvas_mcp.index.store.store import ChunkStore
+from index_fakes import FakeEmbedder
 
 
 @pytest.fixture
@@ -24,7 +25,7 @@ def manifest() -> Manifest:
 
 @pytest.fixture
 def store(tmp_path: Path) -> ChunkStore:
-    return ChunkStore(tmp_path / "search.db", read_only=False)
+    return ChunkStore.writer(tmp_path / "search.db", FakeEmbedder.dim)
 
 
 def test_an_empty_index_is_refused(store: ChunkStore, manifest: Manifest) -> None:

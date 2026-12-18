@@ -4,6 +4,9 @@ in WAL mode, so running servers keep reading while it writes.
 Connections are in autocommit mode: the store opens its transactions with BEGIN itself.
 `check_same_thread=False` because tools run in worker threads; the store serialises use of
 its one connection with a lock.
+
+sqlite-vec (the `[index]` extra) is loaded only by connections that touch chunks_vec: the
+writer always, a reader at its first vector search. Without it, the other tables still read.
 """
 
 import sqlite3
@@ -21,6 +24,17 @@ def open_db(path: Path, read_only: bool) -> sqlite3.Connection:
     conn.execute("PRAGMA trusted_schema=OFF")
     conn.execute("PRAGMA busy_timeout=5000")  # wait up to 5 s for the writer
     return conn
+
+
+def load_vec(conn: sqlite3.Connection) -> None:
+    """Load sqlite-vec into `conn`. Extension loading is enabled only around the load."""
+    import sqlite_vec
+
+    conn.enable_load_extension(True)
+    try:
+        sqlite_vec.load(conn)
+    finally:
+        conn.enable_load_extension(False)
 
 
 def _connect(uri: str) -> sqlite3.Connection:
