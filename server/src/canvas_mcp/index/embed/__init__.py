@@ -4,8 +4,8 @@ from canvas_mcp.index.embed.local import LocalEmbedder
 __all__ = ["Embedder", "make_embedder"]
 
 
-def make_embedder(name: str) -> Embedder:
+def make_embedder(name: str, model: str) -> Embedder:
     match name:
         case "local":
-            return LocalEmbedder()
+            return LocalEmbedder(model)
     raise ValueError(f"Unknown embedder: {name}")
