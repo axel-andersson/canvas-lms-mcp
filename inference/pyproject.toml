@@ -1,0 +1,11 @@
+# vLLM, for serving open-weight models locally (CUDA GPU). Deliberately NOT a workspace
+# member: vLLM pins torch, numpy etc., and would otherwise constrain canvas-mcp's versions.
+# Run: uv run --project inference vllm serve <model> ...   (see experiments/README.md)
+[project]
+name = "canvas-inference"
+version = "0.0.0"
+requires-python = ">=3.12"
+dependencies = ["vllm==0.35.*"]
+
+[tool.uv]
+package = false

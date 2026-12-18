@@ -6,6 +6,7 @@ Two packages, connected **only** through the MCP protocol:
 |---|---|---|
 | `canvas-mcp` | `server/` | The product: Canvas API access, indexing, MCP tools. |
 | `canvas-eval` | `experiments/` | The research: agent loop, datasets, judge, reports. |
+| (vLLM) | `inference/` | Serves local models over an OpenAI-compatible API. Own lockfile, not a workspace member. |
 
 ## Rules
 1. **The server never imports experiments, and experiments never import the server.** Experiments launch

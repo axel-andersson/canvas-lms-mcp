@@ -3,7 +3,9 @@ from canvas_eval.components import Components, load_components
 
 
 def test_launch_flags_mirror_switches():
-    c = Components(label="browse-hybrid-graph", browse=True, literal=True, semantic=True, graph=True)
+    c = Components(
+        label="browse-hybrid-graph", browse=True, literal=True, semantic=True, graph=True
+    )
     launch = c.launch()
     assert launch is not None and launch.command == "canvas-mcp"
     assert launch.args == ["serve", "--browse", "--literal", "--semantic", "--graph"]
