@@ -166,7 +166,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.3" },
     { name = "pymupdf", specifier = ">=1.24" },
     { name = "python-pptx", specifier = ">=1.0" },
-    { name = "sentence-transformers", marker = "extra == 'index'", specifier = ">=3" },
+    { name = "sentence-transformers", marker = "extra == 'index'", specifier = ">=6" },
     { name = "sqlite-vec", marker = "extra == 'index'", specifier = ">=0.1.6" },
     { name = "trafilatura", specifier = ">=2.0" },
 ]

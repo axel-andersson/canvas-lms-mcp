@@ -19,7 +19,7 @@ dependencies = [
 [project.optional-dependencies]
 # Embedding and vector store; the graph backend is added when chosen.
 index = [
-    "sentence-transformers>=3",
+    "sentence-transformers>=6",
     "sqlite-vec>=0.1.6",
 ]
 
