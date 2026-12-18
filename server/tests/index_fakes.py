@@ -123,7 +123,8 @@ class FakeEmbedder:
         return self._embed(text)
 
     def count_tokens(self, text: str) -> int:
-        return len(text.split())
+        """1.5 tokens per word: subword tokenizers give more tokens than words."""
+        return math.ceil(len(text.split()) * 1.5)
 
     def _embed(self, text: str) -> list[float]:
         vector = [0.0] * self.dim

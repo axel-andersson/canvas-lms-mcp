@@ -1,6 +1,7 @@
 """`canvas-mcp index`: walk, chunk and store one course (search-plan.md, step 3)."""
 
 import argparse
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -8,7 +9,7 @@ from canvas_mcp.canvas.models import Kind, Module, ModuleItem, Page, Ref
 from canvas_mcp.config import Settings
 from canvas_mcp.index import build, cli
 from canvas_mcp.index.build import build_course, index_course
-from canvas_mcp.index.chunk import estimate_tokens, make_chunker
+from canvas_mcp.index.chunk import make_chunker
 from canvas_mcp.index.manifest import IndexMismatchError, indexed_at
 from canvas_mcp.index.store import db_path
 from canvas_mcp.index.store.store import ChunkStore
@@ -70,7 +71,7 @@ def test_build_indexes_items_and_skips_modules_and_failures(tmp_path: Path) -> N
         _course(),
         COURSE,
         store,
-        make_chunker(settings, estimate_tokens),
+        make_chunker(settings, FakeEmbedder().count_tokens),
         FakeEmbedder(),
         base_url=settings.base_url,
         limit=100,
@@ -95,7 +96,7 @@ def test_the_walk_limit_is_passed_on(tmp_path: Path) -> None:
         _course(),
         COURSE,
         store,
-        make_chunker(settings, estimate_tokens),
+        make_chunker(settings, FakeEmbedder().count_tokens),
         FakeEmbedder(),
         base_url=settings.base_url,
         limit=1,
@@ -186,3 +187,37 @@ def test_the_total_stops_at_the_limit(
 
     assert lines[1].startswith("[   1/   2] course")
     assert lines[2].startswith("[   2/   2] ")
+
+
+class RecordingEmbedder(FakeEmbedder):
+    """Records what it is asked to count and embed."""
+
+    def __init__(self) -> None:
+        self.counted: list[str] = []
+        self.embedded: list[str] = []
+
+    def count_tokens(self, text: str) -> int:
+        self.counted.append(text)
+        return super().count_tokens(text)
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        self.embedded.extend(texts)
+        return super().embed_documents(texts)
+
+
+def test_chunks_are_sized_by_the_embedder_and_embedded_clean(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    nfd = unicodedata.normalize("NFD", "Vi får gå")
+    course = FakeCourse(pages=[_page("home", f"<p>{nfd}\x00 till labbet.</p>", front=True)])
+    embedder = RecordingEmbedder()
+    monkeypatch.setattr(build, "make_course_api", lambda settings: course)
+    monkeypatch.setattr(build, "make_embedder", lambda name, model: embedder)
+
+    index_course(_settings(tmp_path), rebuild=False, limit=100, follow_web=False)
+
+    assert embedder.counted  # the chunker counted with the embedder
+    assert embedder.embedded
+    assert all(text == unicodedata.normalize("NFC", text) for text in embedder.embedded)
+    assert not any("\x00" in text for text in embedder.embedded)
+    assert any("Vi får gå" in text for text in embedder.embedded)

@@ -14,11 +14,12 @@ from canvas_mcp.canvas import CourseAPI, make_course_api
 from canvas_mcp.canvas.models import Kind
 from canvas_mcp.config import Settings
 from canvas_mcp.content import MB
-from canvas_mcp.index.chunk import Chunker, estimate_tokens, make_chunker
+from canvas_mcp.index.chunk import Chunker, make_chunker
 from canvas_mcp.index.embed import Embedder, make_embedder
 from canvas_mcp.index.manifest import Manifest, check_manifest, indexed_at_meta
 from canvas_mcp.index.models import Chunk
 from canvas_mcp.index.store import db_path
+from canvas_mcp.index.store.clean import clean_text
 from canvas_mcp.index.store.store import ChunkStore
 from canvas_mcp.index.text import indexable
 from canvas_mcp.parse import Parsed
@@ -58,7 +59,7 @@ def index_course(settings: Settings, rebuild: bool, limit: int, follow_web: bool
             make_course_api(settings),
             settings.course_id,
             store,
-            make_chunker(settings, estimate_tokens),
+            make_chunker(settings, embedder.count_tokens),
             embedder,
             base_url=settings.base_url,
             limit=limit,
@@ -122,7 +123,8 @@ def build_course(
         report.items += 1
 
     log.info("embedding %s …", _count(len(chunks), "chunk"))
-    vectors = embedder.embed_documents([chunk.text for chunk in chunks])
+    # The text as the store will keep it, so the vector matches what search returns.
+    vectors = embedder.embed_documents([clean_text(chunk.text) for chunk in chunks])
 
     log.info("writing %s …", _count(len(chunks), "chunk"))
     store.replace_course(course_id, chunks, vectors)

@@ -5,19 +5,20 @@ import re
 import pytest
 from canvas_mcp.canvas.models import Kind, Module, Ref
 from canvas_mcp.config import Settings
-from canvas_mcp.index.chunk import PartChunker, estimate_tokens, make_chunker
+from canvas_mcp.index.chunk import PartChunker, make_chunker
 from canvas_mcp.index.chunk.split import split_text
 from canvas_mcp.index.text import index_item, indexable
 from canvas_mcp.parse import Parsed, for_embedding, parse
 from canvas_mcp.tools.browse.paging import parse_spec, render
-from index_fakes import CTX, assignment, course, page, pdf, samples, web_page
+from index_fakes import CTX, FakeEmbedder, assignment, course, page, pdf, samples, web_page
 
 BUDGET = 1500  # browse's budget, small so the samples have several parts
 SIZES = (40, 80, 400)  # chunk_tokens
+count_tokens = FakeEmbedder().count_tokens
 
 
 def _chunks(parsed: Parsed, max_tokens: int = 80):
-    return PartChunker(BUDGET, max_tokens, estimate_tokens).chunk(parsed, "7")
+    return PartChunker(BUDGET, max_tokens, count_tokens).chunk(parsed, "7")
 
 
 @pytest.mark.parametrize("name", ["page", "assignment", "pdf", "web", "course"])
@@ -41,7 +42,7 @@ def test_open_with_a_chunks_parts_shows_its_text(name, max_tokens):
 def test_chunks_fit_the_token_limit(max_tokens):
     for parsed in samples().values():
         for chunk in _chunks(parsed, max_tokens):
-            assert estimate_tokens(chunk.text) <= max_tokens, chunk.chunk_id
+            assert count_tokens(chunk.text) <= max_tokens, chunk.chunk_id
 
 
 def test_chunks_cover_every_indexed_word():
@@ -115,14 +116,9 @@ def test_swedish_letters_are_kept():
 
 def test_make_chunker_reads_settings():
     settings = Settings(_env_file=None, base_url="https://canvas.test", course_id="7")
-    assert isinstance(make_chunker(settings, estimate_tokens), PartChunker)
+    assert isinstance(make_chunker(settings, count_tokens), PartChunker)
     with pytest.raises(ValueError):
-        make_chunker(settings.model_copy(update={"chunker": "fixed"}), estimate_tokens)
-
-
-def test_estimate_tokens_counts_more_than_words():
-    assert estimate_tokens("") == 0
-    assert estimate_tokens("one two three four") == 6
+        make_chunker(settings.model_copy(update={"chunker": "fixed"}), count_tokens)
 
 
 WORDS = len  # count_tokens for split tests: one token per character
@@ -146,6 +142,6 @@ def test_split_cuts_a_word_longer_than_the_limit():
 
 def test_split_keeps_every_word_in_order():
     text = for_embedding(page())
-    pieces = split_text(text, 50, estimate_tokens)
-    assert all(estimate_tokens(p) <= 50 for p in pieces)
+    pieces = split_text(text, 50, count_tokens)
+    assert all(count_tokens(p) <= 50 for p in pieces)
     assert _words(" ".join(pieces)) == _words(text)

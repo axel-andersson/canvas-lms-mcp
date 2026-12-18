@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from canvas_mcp.canvas.models import Kind, Ref
-from canvas_mcp.index.chunk import PartChunker, estimate_tokens
+from canvas_mcp.index.chunk import PartChunker
 from canvas_mcp.index.models import Chunk
 from canvas_mcp.index.store.connect import load_vec
 from canvas_mcp.index.store.store import ChunkStore
@@ -29,7 +29,7 @@ def _chunk(course_id: str, number: int, text: str, **fields: object) -> Chunk:
 
 
 def _course_chunks() -> list[Chunk]:
-    chunker = PartChunker(1500, 80, estimate_tokens)
+    chunker = PartChunker(1500, 80, FakeEmbedder().count_tokens)
     return [chunk for parsed in samples().values() for chunk in chunker.chunk(parsed, "7")]
 
 
