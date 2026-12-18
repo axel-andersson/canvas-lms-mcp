@@ -14,7 +14,7 @@ after it, so each later retrieval mode is measured as soon as it lands.
 | 1 | Tool contract and skeleton | `search` has its final schema; old stubs gone |
 | 2 | Indexed text and chunking | Items → chunks whose `parts` `open` accepts |
 | 3 | Store and `canvas-mcp index` (literal) | BM25 search works end to end |
-| 4 | Hit-rate script | Literal measured; chunk size can be tuned |
+| 4 | Hit-rate script (deferred) | Literal measured; chunk size can be tuned |
 | 5 | Embedding (semantic) | Dense search works; the chunker counts real tokens |
 | 6 | Fusion (both) | RRF over both rankings |
 | 7 | Cleanup and docs | Docs match the code; open questions answered |
