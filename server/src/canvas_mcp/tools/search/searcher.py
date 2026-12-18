@@ -1,6 +1,5 @@
-"""Answers a search query from the index: literal (BM25) or semantic (nearest vectors), as the
-server's switches say. With both on, literal is used until fusion arrives (search-plan.md,
-step 6).
+"""Answers a search query from the index: literal (BM25), semantic (nearest vectors), or both
+fused by reciprocal rank fusion, as the server's switches say.
 
 The store is opened read-only on the first search that finds search.db, and kept: an index
 built after startup starts working, and `--rebuild` swaps the tables inside the same file.
@@ -23,6 +22,7 @@ from canvas_mcp.index.manifest import REBUILD_HINT, IndexMismatchError, Manifest
 from canvas_mcp.index.models import Hit
 from canvas_mcp.index.store import db_path
 from canvas_mcp.index.store.store import ChunkStore
+from canvas_mcp.tools.search.fusion import reciprocal_rank_fusion
 from canvas_mcp.tools.search.hits import render_hits
 from canvas_mcp.tools.session import Session
 
@@ -76,25 +76,33 @@ class Searcher:
         return render_hits(query, hits)
 
     def _hits(self, query: str, courses: list[str]) -> list[Hit]:
-        """The best `search_k` hits, after checking the manifest."""
+        """The best `search_k` hits, after checking the manifest. With both switches on, the
+        top `search_n` of each ranking are fused; literal comes first, so it wins exact ties."""
         store = self._open_store()
         meta = store.read_meta()
         manifest = Manifest.for_settings(self.settings, self._embedder.id)
         check_manifest(meta, manifest)  # before the model loads: an empty index says so at once
         n = self.settings.search_n
+        rankings: list[list[Hit]] = []
 
-        if self.settings.semantic and not self.settings.literal:
-            with self._embed_lock:
-                dim = self._embedder.dim
-                vector = self._embedder.embed_query(query)
+        if self.settings.literal:
+            rankings.append(store.literal(query, n, courses))
 
-            check_manifest(meta, replace(manifest, dim=dim))
-            hits = store.nearest(vector, n, courses)
+        if self.settings.semantic:
+            vector = self._embed_query(query, meta, manifest)
+            rankings.append(store.nearest(vector, n, courses))
 
-        else:
-            hits = store.literal(query, n, courses)
-
+        hits = rankings[0] if len(rankings) == 1 else reciprocal_rank_fusion(rankings)
         return hits[: self.settings.search_k]
+
+    def _embed_query(self, query: str, meta: dict[str, str], manifest: Manifest) -> list[float]:
+        """Embeds the query, then checks the vector dimension, known only once the model loads."""
+        with self._embed_lock:
+            dim = self._embedder.dim
+            vector = self._embedder.embed_query(query)
+
+        check_manifest(meta, replace(manifest, dim=dim))
+        return vector
 
     def _open_store(self) -> ChunkStore:
         with self._store_lock:

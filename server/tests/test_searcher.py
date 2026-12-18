@@ -9,7 +9,7 @@ import pytest
 from canvas_mcp.canvas.models import Ref
 from canvas_mcp.config import Settings
 from canvas_mcp.index.manifest import REBUILD_HINT, Manifest
-from canvas_mcp.index.models import Chunk
+from canvas_mcp.index.models import Chunk, Hit
 from canvas_mcp.index.store import db_path
 from canvas_mcp.index.store.store import ChunkStore
 from canvas_mcp.tools import register_tools
@@ -102,9 +102,11 @@ def test_search_returns_the_best_k_hits(settings: Settings) -> None:
     assert 'course="2"' not in out  # another course's chunks never appear
 
 
-def test_search_without_matches(settings: Settings) -> None:
-    assert "No passages matched" in _call(_server(settings), "search", query="zebra")
-    assert 'count="0"' in _call(_server(settings), "search", query="!!!")
+def test_literal_search_without_matches(settings: Settings) -> None:
+    literal = settings.model_copy(update={"literal": True, "semantic": False})
+
+    assert "No passages matched" in _call(_server(literal), "search", query="zebra")
+    assert 'count="0"' in _call(_server(literal), "search", query="!!!")
 
 
 def test_course_argument_in_scope(settings: Settings) -> None:
@@ -217,10 +219,41 @@ def test_literal_search_never_loads_the_model(settings: Settings, monkeypatch) -
     assert 'ref="page:lab"' in _call(_server(literal), "search", query="tokeniser lab")
 
 
-def test_both_use_literal_until_fusion(settings: Settings, monkeypatch) -> None:
-    monkeypatch.setattr(ChunkStore, "nearest", lambda *args: pytest.fail("nearest ran"))
+def _ranking(*refs: str) -> list[Hit]:
+    return [Hit(chunk=_chunk(ref, ref), score=1.0) for ref in refs]
 
-    assert 'ref="page:lab"' in _call(_server(settings), "search", query="tokeniser lab")
+
+def test_both_fuse_the_two_rankings(settings: Settings, monkeypatch) -> None:
+    monkeypatch.setattr(ChunkStore, "literal", lambda *args: _ranking("page:lab", "page:notes"))
+    monkeypatch.setattr(ChunkStore, "nearest", lambda *args: _ranking("page:exam", "page:notes"))
+
+    out = _call(_server(settings), "search", query="tokeniser lab")
+
+    assert out.index('ref="page:notes"') < out.index('ref="page:lab"')  # found by both
+    assert 'ref="page:exam"' not in out  # loses the tie with lab to literal, then cut by k=2
+
+
+def test_both_search_the_index_end_to_end(settings: Settings) -> None:
+    out = _call(_server(settings), "search", query="tokeniser lab")
+
+    assert out.startswith('<results query="tokeniser lab" count="2">')
+    assert 'ref="page:lab"' in out
+    assert 'course="2"' not in out  # another course's chunks never appear
+
+
+def test_both_answer_a_query_without_words(settings: Settings) -> None:
+    out = _call(_server(settings), "search", query="!!!")
+
+    assert 'count="2"' in out  # literal finds nothing; the semantic ranking still counts
+
+
+def test_both_refuse_another_dimension(settings: Settings, monkeypatch) -> None:
+    monkeypatch.setattr(FakeEmbedder, "dim", 8)
+
+    out = _call(_server(settings), "search", query="lab")
+
+    assert out.startswith("Search is not available.")
+    assert "dim" in out
 
 
 def test_semantic_search_refuses_another_dimension(settings: Settings, monkeypatch) -> None:
