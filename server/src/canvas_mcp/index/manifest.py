@@ -2,7 +2,10 @@
 mix chunks built different ways. Written by `canvas-mcp index`, checked before indexing and
 before searching. The fix for a mismatch is always `canvas-mcp index --rebuild`.
 
-base_url is recorded because course ids are unique only within one Canvas instance.
+base_url is recorded because course ids are unique only within one Canvas instance. The
+embedder is recorded for every setup, literal included, because the chunker counts tokens with
+its tokenizer. Its dimension is known only once the model is loaded: an expected manifest
+without one doesn't check it, so a literal search never loads the model.
 Messages name settings, never paths: the searcher passes them on to the agent.
 """
 
@@ -27,19 +30,25 @@ class Manifest:
     chunk_tokens: int
     browse_max_chars: int  # parts are numbered with browse's budget
     base_url: str
+    embedder: str  # the embedder's id, e.g. "local:intfloat/multilingual-e5-small"
+    dim: int | None  # vector dimension; None: not checked
 
     @classmethod
-    def for_settings(cls, settings: Settings) -> "Manifest":
+    def for_settings(cls, settings: Settings, embedder: str, dim: int | None = None) -> "Manifest":
         return cls(
             schema_version=SCHEMA_VERSION,
             chunker=settings.chunker,
             chunk_tokens=settings.chunk_tokens,
             browse_max_chars=settings.browse_max_chars,
             base_url=settings.base_url,
+            embedder=embedder,
+            dim=dim,
         )
 
     def as_meta(self) -> dict[str, str]:
-        return {key: str(value) for key, value in asdict(self).items()}
+        """The fields as meta entries. A field that is None is left out, so it is neither
+        written nor checked."""
+        return {key: str(value) for key, value in asdict(self).items() if value is not None}
 
 
 def check_manifest(meta: Mapping[str, str], expected: Manifest) -> None:

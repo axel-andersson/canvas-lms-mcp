@@ -42,8 +42,8 @@ class BuildReport:
 def index_course(settings: Settings, rebuild: bool, limit: int, follow_web: bool) -> BuildReport:
     """Index `settings.course_id` into search.db. Raises IndexMismatchError when the index
     was built with other settings and `rebuild` is off."""
-    manifest = Manifest.for_settings(settings)
     embedder = make_embedder(settings.embedder, settings.embed_model)
+    manifest = Manifest.for_settings(settings, embedder.id, embedder.dim)
     store = ChunkStore.writer(db_path(settings.data_dir), embedder.dim)
 
     try:

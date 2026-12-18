@@ -112,6 +112,7 @@ def test_index_course_records_the_manifest(tmp_path: Path, fake_canvas: None) ->
 
     meta = ChunkStore.reader(db_path(tmp_path)).read_meta()
     assert meta["chunk_tokens"] == str(settings.chunk_tokens)
+    assert (meta["embedder"], meta["dim"]) == (FakeEmbedder.id, str(FakeEmbedder.dim))
     assert indexed_at(meta, COURSE) is not None
     assert _search(settings, "tokeniser") == ["page:lab"]
 

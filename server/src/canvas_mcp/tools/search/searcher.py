@@ -14,6 +14,7 @@ import sqlite3
 import threading
 
 from canvas_mcp.config import Settings
+from canvas_mcp.index.embed import make_embedder
 from canvas_mcp.index.manifest import REBUILD_HINT, IndexMismatchError, Manifest, check_manifest
 from canvas_mcp.index.store import db_path
 from canvas_mcp.index.store.store import ChunkStore
@@ -37,6 +38,7 @@ class Searcher:
     def __init__(self, settings: Settings, session: Session) -> None:
         self.settings = settings
         self.session = session
+        self._embedder = make_embedder(settings.embedder, settings.embed_model)  # loads lazily
         self._store: ChunkStore | None = None
         self._store_lock = threading.Lock()  # tools run in worker threads
 
@@ -63,7 +65,7 @@ class Searcher:
 
     def _literal(self, query: str, courses: list[str]) -> str:
         store = self._open_store()
-        check_manifest(store.read_meta(), Manifest.for_settings(self.settings))
+        check_manifest(store.read_meta(), Manifest.for_settings(self.settings, self._embedder.id))
 
         hits = store.literal(query, self.settings.search_n, courses)[: self.settings.search_k]
 

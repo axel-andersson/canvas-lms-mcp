@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from canvas_mcp.canvas.models import Ref
 from canvas_mcp.config import Settings
+from canvas_mcp.index.embed import make_embedder
 from canvas_mcp.index.manifest import REBUILD_HINT, Manifest
 from canvas_mcp.index.models import Chunk
 from canvas_mcp.index.store import db_path
@@ -50,7 +51,8 @@ def _index(settings: Settings, chunks: list[Chunk], manifest: Manifest | None = 
     for course in {chunk.course_id for chunk in chunks}:
         course_chunks = [chunk for chunk in chunks if chunk.course_id == course]
         store.replace_course(course, course_chunks, vectors(course_chunks))
-    store.write_meta((manifest or Manifest.for_settings(settings)).as_meta())
+    embedder = make_embedder(settings.embedder, settings.embed_model).id
+    store.write_meta((manifest or Manifest.for_settings(settings, embedder, 384)).as_meta())
     store.close()
 
 
@@ -149,6 +151,15 @@ def test_mismatched_manifest_gives_the_rebuild_hint(settings: Settings) -> None:
     assert "chunk_tokens" in out
     assert REBUILD_HINT in out
     assert str(settings.data_dir) not in out
+
+
+def test_another_embedding_model_is_refused_for_literal_search_too(settings: Settings) -> None:
+    other = _settings(settings.data_dir, embed_model="intfloat/multilingual-e5-base")
+
+    out = _call(_server(other), "search", query="lab")
+
+    assert out.startswith("Search is not available.")
+    assert "embedder" in out
 
 
 def test_empty_index_says_to_index(tmp_path: Path) -> None:
