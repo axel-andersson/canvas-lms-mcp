@@ -17,8 +17,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Embedding, vector store and graph backends are added when chosen.
-index = []
+# Embedding and vector store; the graph backend is added when chosen.
+index = [
+    "sentence-transformers>=3",
+    "sqlite-vec>=0.1.6",
+]
 
 [project.scripts]
 canvas-mcp = "canvas_mcp.__main__:main"
