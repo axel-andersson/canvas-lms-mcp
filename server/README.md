@@ -4,8 +4,8 @@ An MCP server that lets an AI agent read one Canvas LMS course as a student: its
 pages, assignments, announcements, files (PDF, PPTX, text) and the external pages the
 course links to.
 
-> **Status:** the `browse` tools work. `search` is not built yet: until it is, start the
-> server with `--no-literal --no-semantic --no-graph` (as in all examples below).
+> The setup examples below start in browse-only mode. Search and `graph_links` require
+> a course index and their server components to be enabled.
 
 ## 1. Setup
 
@@ -120,12 +120,15 @@ The server is built from four components, each switched on or off with `--name` 
 | `browse` | One item at a time, fresh from Canvas on every call, with its forward links. | `course_overview`, `list_items`, `open` | no |
 | `literal` | Search pre-indexed chunks by exact words (BM25). | `search` | yes |
 | `semantic` | Search pre-indexed chunks by meaning (embeddings). | `search` | yes |
-| `graph` | Add link-graph context to each search hit: what links to it, the anchor text and sentences pointing at it, neighbouring items. | (changes `search` results) | yes |
+| `graph` | Look up incoming or outgoing links for a search hit. | `graph_links` | yes |
 
 - `search` exists when `literal` or `semantic` is on. With both on, the two rankings are
   fused (hybrid). `graph` needs at least one of them.
-- `search` has the same name, schema and description whatever the switches; only its
-  results change. Turning a component off therefore never changes what the agent is told.
+- `search` has the same name, schema and description whatever the switches.
+- `graph_links(chunk_id, direction)` takes the `chunk_id` from a search hit. With
+  `direction="outgoing"` it lists the objects linked from that chunk. With
+  `direction="incoming"` it lists passages linking to the hit's source object.
+  The agent can pass a returned `ref` and any `pages` to `open` when `browse` is enabled.
 - `canvas-mcp index` always builds everything (chunks, literal index, embeddings, graph),
   so every combination searches exactly the same chunks.
 - Search chunks follow the same pages, slides and sections that `open(ref, pages=...)`
@@ -133,7 +136,7 @@ The server is built from four components, each switched on or off with `--name` 
 
 **External pages** open only when something the agent was shown links to them (a course
 item, or for an external page, the PDF/PPTX files it links to on the same host). Search
-hits count as shown. This keeps the agent inside what the course makes reachable.
+hits and graph link results count as shown. This keeps the agent inside what the course makes reachable.
 
 ## 5. Other commands
 
@@ -142,7 +145,7 @@ Run from `server/`:
 ```bash
 uv run canvas-mcp dump [--limit N] [--no-web]   # walk the whole course, write Markdown to .canvas-mcp/dump/<course>/formatted/
 uv run canvas-mcp check [--dump]                # test each endpoint; --dump writes raw JSON
-uv run canvas-mcp index                         # build the search index (not built yet)
+uv run canvas-mcp index --course ID             # build the course index
 ```
 
 `dump` shows exactly what the agent would read for every item; it is the quickest way to
@@ -155,5 +158,5 @@ check the parsing of a course.
   the real one; a common cause is a wrong `--directory`, so `.env` is not found.
 - **401 / authentication errors**: the token is wrong or expired. Make a new one.
 - **"not available" for a list**: Canvas hides it from students in this course; see above.
-- **`search` says the index has not been built**: the server was started without
-  `--no-literal --no-semantic --no-graph`, and `canvas-mcp index` is not built yet.
+- **`search` or `graph_links` says the index has not been built**: run
+  `canvas-mcp index --course ID` for the configured course.

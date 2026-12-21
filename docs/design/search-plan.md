@@ -156,8 +156,11 @@ change means `--rebuild`.
 
 ## Graph (separate branch)
 
-Graph adds `graph_*` tables in `search.db`, created by its own code. It adds two hooks when it
-starts: an observer that `build.py` calls per item to record edges, and a decorator that
-`Searcher` calls to add a `<context>` element to each hit. Those two call sites are its only
-changes to files from steps 1–6.
+The graph stores directed edges from a source chunk ID to a target object reference in
+`graph_edges` in `search.db`. Course reindexing writes the edges in the same transaction
+as the chunks and their vectors. `SQLiteGraphStore` handles the writes and one-hop lookups.
+
+`search` reports the chunk ID. With the graph component enabled, the agent can call
+`graph_links(chunk_id, direction)` to ask for incoming or outgoing links and decide which
+of the returned references to open.
 
