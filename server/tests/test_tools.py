@@ -22,7 +22,7 @@ def _tools(**switches) -> set[str]:
 
 
 def test_all_on_by_default():
-    assert _tools() == BROWSE | {"search"}
+    assert _tools() == BROWSE | {"search", "graph_links"}
 
 
 @pytest.mark.parametrize(
@@ -30,7 +30,7 @@ def test_all_on_by_default():
     [
         ({"literal": False, "semantic": False, "graph": False}, BROWSE),
         ({"browse": False, "semantic": False, "graph": False}, {"search"}),
-        ({"browse": False, "literal": False}, {"search"}),
+        ({"browse": False, "literal": False}, {"search", "graph_links"}),
         ({"browse": False, "literal": False, "semantic": False, "graph": False}, set()),
     ],
 )

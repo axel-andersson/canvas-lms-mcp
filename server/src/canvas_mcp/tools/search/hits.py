@@ -38,6 +38,7 @@ def _hit_attributes(rank: int, hit: Hit) -> dict[str, str]:
         "rank": str(rank),
         "ref": str(chunk.ref) if chunk.ref else "course",  # the course item is opened as "course"
         "course": chunk.course_id,
+        "chunk_id": chunk.chunk_id,
     }
     if chunk.parts:
         attributes["pages"] = chunk.parts

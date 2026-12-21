@@ -1,11 +1,14 @@
 """`canvas-mcp index`: walk, chunk and store one course (search-plan.md, step 3)."""
 
 import argparse
+import sqlite3
 import unicodedata
+from contextlib import closing
 from pathlib import Path
 
+import pymupdf
 import pytest
-from canvas_mcp.canvas.models import Kind, Module, ModuleItem, Page, Ref
+from canvas_mcp.canvas.models import File, Kind, Module, ModuleItem, Page, Ref
 from canvas_mcp.config import Settings
 from canvas_mcp.index import build, cli
 from canvas_mcp.index.build import build_course, index_course
@@ -86,6 +89,48 @@ def test_build_indexes_items_and_skips_modules_and_failures(tmp_path: Path) -> N
     assert "module:3" in {str(parsed.ref) for parsed in seen}  # observers see modules
     assert _search(settings, "tokeniser") == ["page:lab"]
     assert _search(settings, "Week") == []  # the module isn't indexed
+
+
+def test_build_saves_the_guide_edge_from_the_chunk_containing_the_link(tmp_path: Path) -> None:
+    lab = _page(
+        "lab",
+        '<p>Read the <a href="/courses/1/files/678">guide</a>.</p>'
+        '<p>See <a href="https://example.test/other.pdf">external material</a>.</p>',
+    )
+    with pymupdf.open() as pdf:
+        pdf.new_page().insert_text((72, 72), "Save the text in SQLite.")
+        data = pdf.tobytes()
+    guide = File(
+        ref=Ref.parse("file:678"),
+        name="assignment1.pdf",
+        content_type="application/pdf",
+        size=len(data),
+    )
+    course = FakeCourse(pages=[lab], files={"678": (guide, data)})
+    settings = _settings(tmp_path, chunk_tokens=13)
+    embedder = FakeEmbedder()
+    path = db_path(settings.data_dir)
+
+    with closing(ChunkStore.writer(path, embedder.dim)) as store:
+        build_course(
+            course,
+            COURSE,
+            store,
+            make_chunker(settings, embedder.count_tokens),
+            embedder,
+            base_url=settings.base_url,
+            limit=100,
+            max_file_bytes=1000,
+            web=None,
+        )
+        source = store.get("1:page:lab:0")
+        assert source is not None
+        assert "Read the guide." in source.text and "file:678" not in source.text
+
+    with closing(sqlite3.connect(path)) as conn:
+        assert conn.execute(
+            "SELECT course_id, source_chunk_id, target_ref FROM graph_edges"
+        ).fetchall() == [("1", "1:page:lab:0", "file:678")]
 
 
 def test_the_walk_limit_is_passed_on(tmp_path: Path) -> None:

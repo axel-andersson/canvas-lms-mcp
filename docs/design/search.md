@@ -1,6 +1,6 @@
 # Design: search
 
-Status: draft, not implemented. Date: 2026-12-15.
+Status: implemented. Design started on 2026-12-15.
 
 ## Problem
 
@@ -14,20 +14,23 @@ compares them alone and together ([target-result-shape.md](../target-result-shap
 2. Hits are usable without browse (the `hybrid` setup): they carry the full chunk text and enough
    to cite it.
 3. Content in any language.
-4. Several courses in one index (`course_id` on every chunk).
+4. Several courses in one index, with `course_id` on every chunk and edge.
+5. The agent can inspect incoming or outgoing links for a hit and choose which objects to open.
 
 ## Non-goals
 
 - **Filters** in the tool schema (kind, date, module). The optional `course` parameter narrows
   the scope ([multi-course.md](multi-course.md#the-course-parameter)).
 - **LLM-written chunk context.** It costs a call per chunk and adds a variable to the experiment.
-- **Graph context.** A stretch goal with its own design. This design keeps graph information out
-  of the index ([Chunks](#chunks)).
 
 ## Pipeline
 
 ```
-walk() ──Visit──▶ chunker ──Chunk──▶ embedder ──▶ store (items, chunks, full-text index, vectors)
+walk() -> chunker -> chunks -> embedder -> vectors
+                       |
+                       +-> link_targets -> graph edges
+
+replace_course() writes chunks, vectors and graph edges to search.db.
 ```
 
 `canvas-mcp index` consumes the same `walk()` as `canvas-mcp dump`, not the dump files, which
@@ -38,44 +41,50 @@ hop away.
 
 An item is first split into parts by `split_parts`, with browse's budget (`browse_max_chars`), so
 part numbers match what `open` shows: pages and slides for files, numbered sections otherwise.
-Chunks are then built within one item, merging small parts and splitting large ones to fit the
-embedder (512 tokens). Each chunk records the parts it covers.
+Chunks stay within one item. The chunker merges small parts and splits large ones to fit the
+configured `chunk_tokens` budget, measured with the embedder's tokenizer. Each chunk records
+the parts it covers.
 
 ```python
 class Chunk(BaseModel):
     chunk_id: str            # "{course_id}:{ref}:{n}"
     course_id: str
-    ref: Ref
+    ref: Ref | None          # None for the course syllabus
     title: str
     url: str | None          # for the user, see source-links.md
     parts: str | None        # "3-5": the spec open(ref, pages=...) accepts
     label: str | None        # "Slides 3-5", "Grading"
     text: str
+    link_targets: tuple[str, ...] = Field(default=(), exclude=True)
 ```
 
 A web page linked from two courses is stored once per course, under each `course_id`.
 
-The indexed text holds only what belongs to the item itself: title, kind, dates, part label and
-body. It is `for_embedding` with the ref and URL removed from the info line. Module membership,
-course structure and anything learned from links are graph information and stay out, so graph
-context can be measured on its own. Concretely, `module:` items and the "Files on this page"
-listing of web pages are not indexed; the course item (syllabus) is.
+The searchable text includes the item's title, kind, dates and body. Link labels stay in the
+text, and link destinations go into `link_targets` during the build. The chunker records each
+link's position in the cleaned text so the destination follows the passage that contains it.
+The build turns inline links that the course walk can follow into graph edges. The course
+syllabus is searchable. The chunker omits modules and the generated "Files on this page" listing.
 
 ## Store
 
-One SQLite file per data directory:
+One SQLite file per data directory, `search.db`.
 
 | Table | Holds |
 |---|---|
-| `items` | `course_id`, `ref`, `content_hash` of the item's indexed text |
-| `chunks` | the `Chunk` fields |
+| `meta` | The index manifest and per-course indexing times |
+| `items` | `course_id`, `ref` and `content_hash` of the item's indexed text |
+| `chunks` | Searchable text and source metadata for each chunk |
 | `chunks_fts` | FTS5 over chunk text, for BM25 |
-| `chunks_vec` | sqlite-vec vectors, searched by brute force |
+| `chunks_vec` | Chunk embeddings searched by cosine distance with sqlite-vec |
+| `graph_edges` | `course_id`, `source_chunk_id`, `target_ref` and optional `anchor_text` |
 
-SQLite gives upsert and delete by item, filtering by course, and one file to ship. We fuse the
-two rankings ourselves rather than use a library's hybrid search, so the method can be stated
-exactly in the report. The existing manifest records the embedder and chunker; the server refuses
-an index built with different settings.
+`link_targets` is build-time metadata. The graph table stores each directed edge from a
+source chunk to a target object, such as a Canvas page or PDF. The primary key is
+`(course_id, source_chunk_id, target_ref)`. An index on `(course_id, target_ref)` supports
+incoming lookups. `SQLiteGraphStore` handles these lookups and writes the edges in the
+same transaction as the course's chunks and vectors. The manifest checks the settings used
+to build the search index, including the embedder and chunker.
 
 ## Retrieval
 
@@ -92,12 +101,12 @@ an index built with different settings.
 
 `search(query: str, course: str | None = None)`. One text block of XML-tagged hits, following
 Anthropic's multi-document pattern: server fields in attributes, the chunk text verbatim inside
-`<passage>`. Optional fields (`pages`, `label`, `<url>`) are left out when absent; graph context
-would be a `<context>` element inside `<hit>`.
+`<passage>`. Optional fields (`pages`, `label`, `<url>`) are left out when absent. Use the
+hit's `chunk_id` with the separate `graph_links` tool to look up its links.
 
 ```
 <results query="gradient descent step size" count="2">
-<hit rank="1" ref="file:4986898" course="41332" pages="3-5" label="Slides 3-5">
+<hit rank="1" ref="file:4986898" course="41332" chunk_id="41332:file:4986898:0" pages="3-5" label="Slides 3-5">
 <title>Lecture 4: Optimization</title>
 <url>https://canvas…/courses/41332/files/4986898</url>
 <passage>
@@ -117,26 +126,30 @@ would be a `<context>` element inside `<hit>`.
 - The description states `k`, that another query gets other results, and that `<url>` is a link
   for the user, not to fetch ([source-links.md](source-links.md#agent-guidance)). It does not
   mention `open`, which is absent in search-only setups.
-- Returned `web:` refs are added to the Session, so `open` accepts them in `browse-hybrid`.
+- Search hits and graph link results register returned `web:` refs with the session for `open`.
+
+## Graph tool
+
+With the graph component enabled, the agent can call `graph_links(chunk_id, direction)`
+on a search hit. `outgoing` lists objects linked from that exact chunk. `incoming` lists
+passages that link to the object containing the hit. For example, an outgoing lookup on
+`42:page:lab:0` can return `file:678`, and an incoming lookup on a hit in `file:678` can
+return the passage on `page:lab` that links to it. The tool returns a JSON list of `ref` and
+optional `pages` values. With browse enabled, the agent chooses which results to pass to `open`.
 
 ## `canvas-mcp index`
 
-Walks one course and replaces its items and chunks. v1 always re-embeds; later, only items whose
-`content_hash` changed. `--rebuild` discards the whole file, which is also the fix for a manifest
-mismatch. Items that fail to open are logged and skipped, as in the dump.
+`canvas-mcp index --course ID` walks one course, recomputes its embeddings and replaces its
+items, chunks, vectors and edges. `--rebuild` recreates the index tables for all courses in
+the same database file. It also resolves a manifest mismatch. The walk logs and skips items
+that fail to open.
 
 ## Evaluation
 
-Hit rate@k: the share of questions where a `source_refs` item is among the refs of the top `k`
-chunks, for literal, semantic and both, without an agent. Built first, to check retrieval before
-spending agent runs and to tune chunk size, `n` and `k`. Lives in `experiments/` and calls the
-server over MCP.
-
-## Cleanup
-
-Replace everything in `index/` except `manifest.py` and `embed/`; leave `graph/` stubbed for the
-stretch goal. Update `config.chunker`, `index/SCAFFOLD.md`, and WALK.md's "What is followed" and
-"Not done yet" sections, which predate file downloads and web fetching.
+Hit rate@k measures the share of questions where a `source_refs` item appears among the top
+`k` chunks. See the [search plan](search-plan.md) for the deferred standalone hit-rate script.
+For agent runs with browse, compare `browse-hybrid` and `browse-hybrid-graph` on the same
+questions to measure the effect of making link lookups available.
 
 ## Open questions
 

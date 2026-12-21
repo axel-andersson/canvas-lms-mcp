@@ -2,14 +2,17 @@
 embedder is always FakeEmbedder, with the model name in its id."""
 
 import asyncio
+import json
 import logging
+from contextlib import closing
 from pathlib import Path
 
+import pymupdf
 import pytest
-from canvas_mcp.canvas.models import Ref
+from canvas_mcp.canvas.models import File, Page, Ref
 from canvas_mcp.config import Settings
 from canvas_mcp.index.manifest import REBUILD_HINT, Manifest
-from canvas_mcp.index.models import Chunk, Hit
+from canvas_mcp.index.models import Chunk, Edge, Hit
 from canvas_mcp.index.store import db_path
 from canvas_mcp.index.store.store import ChunkStore
 from canvas_mcp.tools import register_tools
@@ -68,9 +71,9 @@ def _index(settings: Settings, chunks: list[Chunk]) -> None:
     store.close()
 
 
-def _server(settings: Settings) -> MCPServer:
+def _server(settings: Settings, course: FakeCourse | None = None) -> MCPServer:
     mcp = MCPServer("t")
-    register_tools(mcp, settings, FakeCourse(), web=make_fetcher(Site()))
+    register_tools(mcp, settings, course or FakeCourse(), web=make_fetcher(Site()))
     return mcp
 
 
@@ -190,6 +193,76 @@ def test_web_hit_can_then_be_opened(settings: Settings) -> None:
     assert f'ref="{BOOK_PDF}"' in _call(mcp, "search", query="chapter")
 
     assert "Chapter one" in _call(mcp, "open", ref=BOOK_PDF)
+
+
+def test_agent_can_search_choose_graph_direction_and_open_the_guide(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = _settings(tmp_path, semantic=False)
+    lab = _chunk("page:lab", "Read the coursework guide.").model_copy(update={"parts": "2"})
+    guide = _chunk("file:678", "Save the text in SQLite.")
+    with closing(ChunkStore.writer(db_path(tmp_path), FakeEmbedder.dim)) as store:
+        store.replace_course(
+            COURSE,
+            [lab, guide],
+            vectors([lab, guide]),
+            edges=[Edge(source=lab.chunk_id, target="file:678")],
+        )
+        embedder = _fake_embedder(settings.embedder, settings.embed_model)
+        store.write_meta(Manifest.for_settings(settings, embedder.id, embedder.dim).as_meta())
+
+    with pymupdf.open() as pdf:
+        pdf.new_page().insert_text((72, 72), guide.text)
+        data = pdf.tobytes()
+    file = File(
+        ref=Ref.parse("file:678"),
+        name="assignment1.pdf",
+        size=len(data),
+        content_type="application/pdf",
+    )
+    page = Page(
+        ref=Ref.parse("page:lab"),
+        title="Lab",
+        body_html="<h2>Overview</h2><p>Lab.</p><h2>Guide</h2><p>Read the coursework guide.</p>",
+    )
+    mcp = _server(settings, FakeCourse(pages=[page], files={"678": (file, data)}))
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ChunkStore, "outgoing_edges", lambda *args: pytest.fail("graph ran"))
+        patch.setattr(ChunkStore, "incoming_edges", lambda *args: pytest.fail("graph ran"))
+        assert f'chunk_id="{lab.chunk_id}"' in _call(mcp, "search", query="coursework")
+
+    outgoing = json.loads(_call(mcp, "graph_links", chunk_id=lab.chunk_id, direction="outgoing"))
+    assert outgoing == [{"ref": "file:678"}]
+    assert guide.text in _call(mcp, "open", **outgoing[0])
+
+    assert f'chunk_id="{guide.chunk_id}"' in _call(mcp, "search", query="SQLite")
+    incoming = json.loads(_call(mcp, "graph_links", chunk_id=guide.chunk_id, direction="incoming"))
+    assert incoming == [{"ref": "page:lab", "pages": "2"}]
+    assert lab.text in _call(mcp, "open", **incoming[0])
+
+
+def test_graph_tool_marks_an_external_link_as_reached_without_opening_it(settings: Settings):
+    lab = _chunk("page:lab", "Read chapter one.")
+    with closing(ChunkStore.writer(db_path(settings.data_dir), FakeEmbedder.dim)) as store:
+        store.replace_course(
+            COURSE,
+            [lab],
+            vectors([lab]),
+            edges=[Edge(source=lab.chunk_id, target=BOOK_PDF)],
+        )
+
+    mcp = _server(settings)
+    assert "not linked" in _call(mcp, "open", ref=BOOK_PDF)
+    assert json.loads(_call(mcp, "graph_links", chunk_id=lab.chunk_id, direction="outgoing")) == [
+        {"ref": BOOK_PDF}
+    ]
+    assert "Chapter one" in _call(mcp, "open", ref=BOOK_PDF)
+
+
+def test_graph_tool_rejects_another_courses_chunk(settings: Settings) -> None:
+    out = _call(_server(settings), "graph_links", chunk_id="2:assignment:9:0", direction="outgoing")
+    assert out.startswith("Unknown chunk in this course.")
 
 
 def _semantic(settings: Settings, **values: object) -> Settings:

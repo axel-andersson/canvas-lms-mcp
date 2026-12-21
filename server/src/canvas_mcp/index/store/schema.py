@@ -7,6 +7,8 @@ tables in its own module. The functions here never commit: the caller owns the t
 
 import sqlite3
 
+from canvas_mcp.index.graph.schema import create_graph_schema, drop_graph_schema
+
 SCHEMA_VERSION = 1
 
 META = """
@@ -71,11 +73,13 @@ def create_schema(conn: sqlite3.Connection, dim: int) -> None:
     """Needs sqlite-vec loaded into `conn`."""
     for statement in (META, ITEMS, CHUNKS, CHUNKS_FTS, chunks_vec(dim), *INDEXES):
         conn.execute(statement)
+    create_graph_schema(conn)
 
 
 def drop_schema(conn: sqlite3.Connection) -> None:
     """Drop every table, so `--rebuild` can recreate them inside the same file. Needs
     sqlite-vec loaded into `conn`."""
+    drop_graph_schema(conn)
     for statement in DROPS:
         conn.execute(statement)
 

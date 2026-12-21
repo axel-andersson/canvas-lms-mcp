@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from itertools import pairwise
 
-from canvas_mcp.index.chunk.split import split_text
+from canvas_mcp.index.chunk.split import split_text_with_spans
 from canvas_mcp.index.models import Chunk
 from canvas_mcp.index.text import IndexedPart, index_item
 from canvas_mcp.parse import Parsed
@@ -25,6 +25,7 @@ class _Group:
 
     parts: list[IndexedPart]
     body: str
+    link_targets: tuple[str, ...] = ()
 
 
 class PartChunker:
@@ -57,6 +58,7 @@ class PartChunker:
                 parts=_parts_spec(group.parts, item.part_count),
                 label=_label(group.parts, item.unit),
                 text=_join([item.header, group.body]),
+                link_targets=group.link_targets,
             )
             for number, group in enumerate(groups)
         ]
@@ -78,9 +80,14 @@ class PartChunker:
                 continue
 
             if self._count_tokens(part.text) > room:
-                groups.append(_Group(current, _body(current)))
-                pieces = split_text(part.text, room, self._count_tokens)
-                groups.extend(_Group([part], piece) for piece in pieces)
+                groups.append(_whole_group(current))
+                for span in split_text_with_spans(part.text, room, self._count_tokens):
+                    targets = tuple(
+                        target
+                        for position, target in part.links
+                        if span.start <= position < span.end
+                    )
+                    groups.append(_Group([part], span.text, targets))
                 current = []
                 continue
 
@@ -88,11 +95,19 @@ class PartChunker:
                 current.append(part)
                 continue
 
-            groups.append(_Group(current, _body(current)))
+            groups.append(_whole_group(current))
             current = [part]
 
-        groups.append(_Group(current, _body(current)))
+        groups.append(_whole_group(current))
         return [group for group in groups if group.parts]
+
+
+def _whole_group(parts: list[IndexedPart]) -> _Group:
+    return _Group(
+        parts,
+        _body(parts),
+        tuple(target for part in parts for _, target in part.links),
+    )
 
 
 def _parts_spec(parts: list[IndexedPart], part_count: int) -> str | None:

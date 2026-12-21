@@ -12,8 +12,9 @@ sections and could move the places where long ones are split.
 from dataclasses import dataclass
 
 from canvas_mcp.canvas.models import Kind, Ref
-from canvas_mcp.parse import Parsed, for_embedding
-from canvas_mcp.parse.sections import split_parts
+from canvas_mcp.parse import Parsed
+from canvas_mcp.parse.render import LinkPositions, for_embedding_with_links
+from canvas_mcp.parse.sections import Part, split_parts
 
 DROPPED_SECTIONS = ("Files on this page",)
 
@@ -23,6 +24,7 @@ class IndexedPart:
     number: int  # as open numbers it
     label: str | None  # None for the text before the item's first heading
     text: str
+    links: LinkPositions = ()  # offsets in text, after trimming
 
 
 @dataclass
@@ -43,19 +45,34 @@ def indexable(parsed: Parsed) -> bool:
 
 def index_item(parsed: Parsed, budget: int) -> IndexedItem:
     head, parts, unit = split_parts(parsed.text, budget)
-    header, lead = _split_head(_reduce_links(parsed, head))
+    head, head_links = for_embedding_with_links(head)
+    header, lead = _split_head(head)
     kept = [
-        IndexedPart(part.number, part.label, _reduce_links(parsed, part.text).strip())
+        _indexed_part(part)
         for part in parts
         if part.label.removesuffix(" (cont.)") not in DROPPED_SECTIONS
     ]
     if lead:  # open shows the head with every part, so part 1 is where it can be read
-        kept.insert(0, IndexedPart(parts[0].number if parts else 1, None, lead))
+        start = len(head.rstrip()) - len(lead)
+        links = _slice_links(head_links, start, len(lead))
+        kept.insert(0, IndexedPart(parts[0].number if parts else 1, None, lead, links))
     return IndexedItem(header, kept, unit, len(parts))
 
 
-def _reduce_links(parsed: Parsed, text: str) -> str:
-    return for_embedding(parsed.model_copy(update={"text": text}))
+def _indexed_part(part: Part) -> IndexedPart:
+    text, links = for_embedding_with_links(part.text)
+    start = len(text) - len(text.lstrip())
+    body = text.strip()
+    return IndexedPart(part.number, part.label, body, _slice_links(links, start, len(body)))
+
+
+def _slice_links(links: LinkPositions, start: int, length: int) -> LinkPositions:
+    """Keep the links in a text slice and make their offsets relative to the slice."""
+    return tuple(
+        (position - start, target)
+        for position, target in links
+        if start <= position < start + length
+    )
 
 
 def _split_head(head: str) -> tuple[str, str]:

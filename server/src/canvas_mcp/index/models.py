@@ -1,6 +1,6 @@
 """Data passed between indexing and search."""
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from canvas_mcp.canvas.models import Ref
 
@@ -16,6 +16,8 @@ class Chunk(BaseModel):
     parts: str | None  # "3-5": the spec open(ref, pages=...) accepts; None if one part
     label: str | None  # "Slides 3-5", "Grading"
     text: str
+    # Build-time metadata. Edges are stored separately from the searchable chunk.
+    link_targets: tuple[str, ...] = Field(default=(), exclude=True)
 
 
 class Hit(BaseModel):
@@ -24,6 +26,6 @@ class Hit(BaseModel):
 
 
 class Edge(BaseModel):
-    source: str  # item_id
-    target: str  # item_id
+    source: str  # source chunk id
+    target: str  # target item ref
     anchor_text: str | None = None
