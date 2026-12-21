@@ -85,18 +85,27 @@ def test_hit_format_is_fixed():
     hits = [
         Hit(chunk=_chunk(), score=1.0),
         Hit(
-            chunk=_chunk(ref=None, title="Course", url=None, parts=None, label=None, text="Hi"),
+            chunk=_chunk(
+                chunk_id="41332:course:0",
+                ref=None,
+                title="Course",
+                url=None,
+                parts=None,
+                label=None,
+                text="Hi",
+            ),
             score=0.5,
         ),
     ]
     assert render_hits('step "size"', hits) == (
         '<results query="step &quot;size&quot;" count="2">\n'
-        '<hit rank="1" ref="file:12" course="41332" pages="3-5" label="Slides 3-5">\n'
+        '<hit rank="1" ref="file:12" course="41332" chunk_id="41332:file:12:0" '
+        'pages="3-5" label="Slides 3-5">\n'
         "<title>Lecture 4</title>\n"
         "<url>https://canvas.test/courses/41332/files/12</url>\n"
         "<passage>\n## Gradient descent\n\n- Step size\n</passage>\n"
         "</hit>\n"
-        '<hit rank="2" ref="course" course="41332">\n'
+        '<hit rank="2" ref="course" course="41332" chunk_id="41332:course:0">\n'
         "<title>Course</title>\n"
         "<passage>\nHi\n</passage>\n"
         "</hit>\n"

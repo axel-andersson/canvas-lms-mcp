@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     #   browse    live navigation: course_overview, list_items, open (no index needed)
     #   literal   search: exact / keyword matching over indexed chunks
     #   semantic  search: embedding similarity over indexed chunks
-    #   graph     search: each hit also gets context from the course's link graph
+    #   graph     graph_links: look up incoming or outgoing links on demand
     # The search tool exists when literal or semantic is on; graph needs one of them.
     browse: bool = True
     literal: bool = True
@@ -68,7 +68,6 @@ class Settings(BaseSettings):
     # Component choices, resolved by the make_*() factories
     chunker: str = "parts"
     embedder: str = "local"
-    graph_store: str = "networkx"
 
     # Search (docs/design/search.md). k: hits per call, the same for every setup and model.
     # n: candidates taken from each ranking before fusion. chunk_tokens stays under the

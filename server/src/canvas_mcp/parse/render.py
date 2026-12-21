@@ -4,7 +4,9 @@ import re
 
 from canvas_mcp.parse.models import Link, Parsed
 
-_INLINE_LINK = re.compile(r"(?<!!)\[([^\]]*)\]\([^)\s]*\)")
+_INLINE_LINK = re.compile(r"(?<!!)\[([^\]]*)\]\(([^)\s]*)\)")
+
+LinkPositions = tuple[tuple[int, str], ...]
 
 
 def _unique(links: list[Link]) -> list[Link]:
@@ -36,3 +38,21 @@ def for_agent(p: Parsed) -> str:
 def for_embedding(p: Parsed) -> str:
     """Text with links reduced to their anchor text: ids and URLs are noise in vectors."""
     return _INLINE_LINK.sub(r"\1", p.text)
+
+
+def for_embedding_with_links(text: str) -> tuple[str, LinkPositions]:
+    """Reduce links to anchor text and record their positions in the reduced text."""
+    links: list[tuple[int, str]] = []
+    removed = 0
+
+    def replace(match: re.Match[str]) -> str:
+        nonlocal removed
+        label, target = match.groups()
+        if target and label.strip():
+            start = match.start() - removed + len(label) - len(label.lstrip())
+            links.append((start, target))
+        removed += len(match.group(0)) - len(label)
+        return label
+
+    reduced = _INLINE_LINK.sub(replace, text)
+    return reduced, tuple(links)

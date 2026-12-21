@@ -91,7 +91,9 @@ def test_better_matches_score_higher(reader: ChunkStore) -> None:
 
 def test_get_returns_the_stored_chunk(writer: ChunkStore) -> None:
     for chunk in _course_chunks():
-        assert writer.get(chunk.chunk_id) == chunk
+        stored = writer.get(chunk.chunk_id)
+        assert stored is not None
+        assert stored.model_dump() == chunk.model_dump()
 
     assert writer.get("7:page:missing:0") is None
 

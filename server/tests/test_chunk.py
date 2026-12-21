@@ -75,6 +75,36 @@ def test_links_become_anchor_text():
     assert "file:55" not in text and "](" not in text
 
 
+def test_split_links_follow_each_occurrence_of_identical_text():
+    parsed = Parsed(
+        ref=Ref.parse("page:lab"),
+        title="Lab",
+        text="# Lab\n\n  Las [guiden](file:678).\n\nLas [guiden](file:789).",
+        metadata={},
+    )
+
+    chunks = _chunks(parsed, 6)
+
+    assert [chunk.text for chunk in chunks] == ["# Lab\n\nLas guiden."] * 2
+    assert [chunk.link_targets for chunk in chunks] == [("file:678",), ("file:789",)]
+
+
+def test_a_chunk_keeps_links_from_the_lead_and_other_parts():
+    parsed = Parsed(
+        ref=Ref.parse("page:lab"),
+        title="Lab",
+        text=(
+            "# Lab\n\n_Page_\n\nLas [guiden](file:678)."
+            "\n\n## Inlamning\n\nLas [instruktionen](page:instructions)."
+        ),
+        metadata={},
+    )
+
+    (chunk,) = _chunks(parsed)
+
+    assert chunk.link_targets == ("file:678", "page:instructions")
+
+
 def test_web_file_listing_is_not_indexed():
     parsed = web_page()
     assert "## Files on this page" in parsed.text

@@ -32,6 +32,26 @@ def split_text(text: str, max_tokens: int, count_tokens: Callable[[str], int]) -
     return [piece.strip() for piece in pieces if piece.strip()]
 
 
+@dataclass(frozen=True)
+class TextSpan:
+    text: str
+    start: int
+    end: int
+
+
+def split_text_with_spans(
+    text: str, max_tokens: int, count_tokens: Callable[[str], int]
+) -> list[TextSpan]:
+    """Find each unchanged text piece in order. End offsets are exclusive."""
+    spans = []
+    cursor = 0
+    for piece in split_text(text, max_tokens, count_tokens):
+        start = text.index(piece, cursor)
+        cursor = start + len(piece)
+        spans.append(TextSpan(piece, start, cursor))
+    return spans
+
+
 class _Splitter:
     """Holds the token limit so the recursive steps below don't have to pass it around.
     The steps may return empty strings; `split_text` drops them."""

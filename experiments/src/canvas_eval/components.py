@@ -32,7 +32,7 @@ class Components(BaseModel):
     @model_validator(mode="after")
     def _graph_needs_search(self) -> "Components":
         if self.graph and not (self.literal or self.semantic):
-            raise ValueError("graph adds context to search results: turn on literal or semantic")
+            raise ValueError("graph needs search: turn on literal or semantic")
         return self
 
     @property

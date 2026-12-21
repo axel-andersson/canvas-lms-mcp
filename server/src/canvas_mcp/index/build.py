@@ -17,18 +17,18 @@ from canvas_mcp.content import MB
 from canvas_mcp.index.chunk import Chunker, make_chunker
 from canvas_mcp.index.embed import Embedder, make_embedder
 from canvas_mcp.index.manifest import Manifest, check_manifest, indexed_at_meta
-from canvas_mcp.index.models import Chunk
+from canvas_mcp.index.models import Chunk, Edge
 from canvas_mcp.index.store import db_path
 from canvas_mcp.index.store.clean import clean_text
 from canvas_mcp.index.store.store import ChunkStore
 from canvas_mcp.index.text import indexable
 from canvas_mcp.parse import Parsed
-from canvas_mcp.walk import walk
-from canvas_mcp.web import WebFetcher, make_web_fetcher
+from canvas_mcp.walk import next_refs, walk
+from canvas_mcp.web import WebFetcher, make_web_fetcher, normalize
 
 log = logging.getLogger(__name__)
 
-Observer = Callable[[Parsed], None]  # sees every item the walk opens; graph's hook
+Observer = Callable[[Parsed], None]  # sees every item the walk opens
 
 NAME_WIDTH = 44  # columns for an item's ref in the progress lines
 
@@ -94,6 +94,7 @@ def build_course(
     _, visits = walk(course, base_url, limit=limit, max_file_bytes=max_file_bytes, web=web)
     report = BuildReport()
     chunks: list[Chunk] = []
+    edges: list[Edge] = []
     external = False
 
     for number, visit in enumerate(visits, start=1):
@@ -120,6 +121,14 @@ def build_course(
         item_chunks = chunker.chunk(visit.parsed, course_id)
         log.info("%s %-*s %s", position, NAME_WIDTH, name, _count(len(item_chunks), "chunk"))
         chunks.extend(item_chunks)
+
+        targets = _graph_targets(visit.parsed, web)
+        edges.extend(
+            Edge(source=chunk.chunk_id, target=targets[target])
+            for chunk in item_chunks
+            for target in chunk.link_targets
+            if target in targets
+        )
         report.items += 1
 
     log.info("embedding %s …", _count(len(chunks), "chunk"))
@@ -127,9 +136,21 @@ def build_course(
     vectors = embedder.embed_documents([clean_text(chunk.text) for chunk in chunks])
 
     log.info("writing %s …", _count(len(chunks), "chunk"))
-    store.replace_course(course_id, chunks, vectors)
+    store.replace_course(course_id, chunks, vectors, edges=edges)
     report.chunks = len(chunks)
     return report
+
+
+def _graph_targets(parsed: Parsed, web: WebFetcher | None) -> dict[str, str]:
+    """Map rendered link targets to the refs that the course walk can follow."""
+    targets = {str(ref): str(ref) for ref in next_refs(parsed, web)}
+    if web is not None:
+        for link in parsed.links:
+            if link.url and not link.note:
+                target = f"web:{normalize(link.url)}"
+                if target in targets:
+                    targets[link.url] = target
+    return targets
 
 
 def _position(number: int, pending: int, limit: int) -> str:

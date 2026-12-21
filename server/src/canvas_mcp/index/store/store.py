@@ -17,7 +17,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from canvas_mcp.canvas.models import Ref
-from canvas_mcp.index.models import Chunk, Hit
+from canvas_mcp.index.graph import GraphStore, SQLiteGraphStore
+from canvas_mcp.index.models import Chunk, Edge, Hit
 from canvas_mcp.index.store.clean import clean_line, clean_text
 from canvas_mcp.index.store.connect import load_vec, open_db
 from canvas_mcp.index.store.fts import to_match
@@ -32,15 +33,19 @@ class ChunkStore:
     def __init__(self, conn: sqlite3.Connection, dim: int | None) -> None:
         self._conn = conn
         self._conn.row_factory = sqlite3.Row  # columns are read by name
+        self._graph: GraphStore = SQLiteGraphStore(conn)
         self._lock = threading.Lock()  # tools run in worker threads; one connection
         self._dim = dim  # the writer's vector dimension; None for a reader
         self._vec_loaded = False
 
     @classmethod
-    def reader(cls, path: Path) -> "ChunkStore":
+    def reader(cls, path: Path, *, snapshot: bool = False) -> "ChunkStore":
         """Read-only. sqlite-vec is loaded at the first `nearest`, so literal search works
-        without it."""
-        return cls(open_db(path, read_only=True), dim=None)
+        without it. A snapshot pins one index version for a multi-step lookup."""
+        conn = open_db(path, read_only=True)
+        if snapshot:
+            conn.execute("BEGIN")
+        return cls(conn, dim=None)
 
     @classmethod
     def writer(cls, path: Path, dim: int) -> "ChunkStore":
@@ -64,9 +69,14 @@ class ChunkStore:
             create_schema(self._conn, dim)
 
     def replace_course(
-        self, course_id: str, chunks: Sequence[Chunk], vectors: Sequence[Vector]
+        self,
+        course_id: str,
+        chunks: Sequence[Chunk],
+        vectors: Sequence[Vector],
+        *,
+        edges: Sequence[Edge] = (),
     ) -> None:
-        """Replace all of a course's items, chunks and vectors in one transaction, so a
+        """Replace a course's items, chunks, vectors and edges in one transaction, so a
         reader sees either the old course or the new one, never half of it. `vectors[i]` is
         the embedding of `chunks[i]`."""
         if len(vectors) != len(chunks):
@@ -84,6 +94,7 @@ class ChunkStore:
             self._delete_course(course_id)
             self._insert_items(course_id, cleaned)
             self._insert_chunks(cleaned, vectors)
+            self._graph.replace_course_edges(course_id, edges)
 
     def read_meta(self) -> dict[str, str]:
         """The meta table as a dict: what built the index, and when each course was indexed
@@ -111,6 +122,14 @@ class ChunkStore:
             ).fetchone()
 
         return _chunk(row) if row else None
+
+    def incoming_edges(self, course_id: str, target_ref: str) -> list[Edge]:
+        with self._lock:
+            return self._graph.incoming_edges(course_id, target_ref)
+
+    def outgoing_edges(self, course_id: str, source_chunk_id: str) -> list[Edge]:
+        with self._lock:
+            return self._graph.outgoing_edges(course_id, source_chunk_id)
 
     def literal(self, query: str, n: int, courses: Sequence[str]) -> list[Hit]:
         """The `n` best chunks for `query` by BM25, from `courses` only. A query with
